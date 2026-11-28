@@ -21,6 +21,16 @@ type mockRequest struct {
 	Data map[string]any `json:"data"`
 }
 
+func shortIntegrationTempDir(t *testing.T) string {
+	t.Helper()
+	temp, err := os.MkdirTemp("", "fe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(temp) })
+	return temp
+}
+
 func newIntegrationServer(t *testing.T) (*httptest.Server, string, string) {
 	t.Helper()
 	server, authorized, cfg := newIntegrationServerWithConfig(t)
@@ -29,7 +39,7 @@ func newIntegrationServer(t *testing.T) (*httptest.Server, string, string) {
 
 func newIntegrationServerWithConfig(t *testing.T) (*httptest.Server, string, *config.Config) {
 	t.Helper()
-	temp := t.TempDir()
+	temp := shortIntegrationTempDir(t)
 	authorized := filepath.Join(temp, "authorized")
 	if err := os.MkdirAll(authorized, 0o755); err != nil {
 		t.Fatal(err)
@@ -223,7 +233,7 @@ func TestIntegrationFileWorkflow(t *testing.T) {
 	}
 }
 
-func TestIntegrationSaveIdempotencyBindsPayloadAndReturnsOriginalResult(t *testing.T) {
+func TestIntegrationSaveIdempotencyPayloadReplay(t *testing.T) {
 	server, authorized, _ := newIntegrationServer(t)
 	base := basePathForTest()
 	status, response := integrationRequest(t, server, http.MethodPost, base+"/roots:resolve", map[string]any{
