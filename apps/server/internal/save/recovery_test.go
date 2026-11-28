@@ -171,11 +171,20 @@ func TestUnsafeRecoveryFailsExplicitlyWithoutOverwritingReplacement(t *testing.T
 	if err := writeJournal(filepath.Join(recovery, journal.OperationID+".json"), journal); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(target); err != nil {
+	// Keep the old inode alive under another name so replacement cannot be
+	// mistaken for the original inode on filesystems that reuse inode numbers.
+	if err := os.Rename(target, target+"-old"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(target, []byte("external replacement"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	replacementInfo, statErr := os.Stat(target)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	if replacementInfo.Sys().(*syscall.Stat_t).Ino == stat.Ino {
+		t.Fatal("test setup did not replace the target inode")
 	}
 	unresolved, err := RecoverPending(recovery)
 	if err == nil || len(unresolved) != 1 || unresolved[0].Status != "recovery-required" {
