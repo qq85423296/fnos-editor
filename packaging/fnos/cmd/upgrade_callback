@@ -1,0 +1,4 @@
+#!/bin/bash
+# Lifecycle hooks are intentionally idempotent. Data migrations must be added
+# with an explicit versioned plan before changing the on-disk format.
+exit 0

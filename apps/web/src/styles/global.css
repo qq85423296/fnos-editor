@@ -1,0 +1,49 @@
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; }
+html { font-family: var(--font-ui); background: var(--bg-app); }
+body { margin: 0; color: var(--text-primary); background: var(--bg-app); font-size: 13px; line-height: 1.45; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .48; }
+button, summary, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+a:hover { text-decoration: underline; }
+::selection { background: var(--selection); }
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border: 3px solid transparent; border-radius: 8px; background-clip: padding-box; }
+kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 18px; padding: 0 5px; border: 1px solid var(--border); border-bottom-color: var(--border-strong); border-radius: 4px; background: var(--bg-subtle); color: var(--text-muted); font: 11px/1.2 var(--font-mono); white-space: nowrap; }
+code, pre, .revision-status, .cursor-position { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+input, select { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+select { appearance: none; }
+.mobile-only { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.footer-spacer { flex: 1; }
+.full-width { width: 100%; }
+.skip-link { position: fixed; z-index: 300; top: 6px; left: 8px; transform: translateY(-160%); padding: 8px 12px; border-radius: 6px; background: var(--accent-action); color: white; transition: transform 160ms var(--ease-out); }
+.skip-link:focus { transform: translateY(0); }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: 0 0 auto; padding: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); transition: background-color 130ms ease, color 130ms ease, transform 130ms var(--ease-out); }
+.icon-button:hover, .icon-button.active { background: var(--bg-hover); color: var(--text-primary); }
+.icon-button:active { transform: scale(.95); }
+.icon-button.small { width: 25px; height: 25px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 0 13px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font-size: 13px; font-weight: 550; white-space: nowrap; transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out); }
+.button:active:not(:disabled) { transform: scale(.97); }
+.button.primary { background: var(--accent-action); color: #fff; }
+.button.primary:hover { background: var(--accent-hover); }
+.button.secondary { border-color: var(--border); background: var(--bg-surface); color: var(--text-secondary); }
+.button.secondary:hover { border-color: var(--border-strong); background: var(--bg-hover); color: var(--text-primary); }
+.button.danger { background: var(--danger-action); color: #fff; }
+.button.ghost { background: transparent; color: var(--text-secondary); }
+.button.ghost:hover { background: var(--bg-hover); }
+.danger-text { color: var(--error) !important; }
+.text-button { padding: 5px 8px; border-radius: 4px; background: transparent; color: var(--accent); }
+.text-button:hover { background: var(--accent-soft); }
+.text-button.compact { font-size: 12px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .button:hover { transform: translateY(-1px); }
+  .button:active:not(:disabled) { transform: scale(.97); }
+}

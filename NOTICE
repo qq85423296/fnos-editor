@@ -1,0 +1,24 @@
+fnOS Editor
+Copyright 2026 qq85423296 and contributors
+
+This project is licensed under Apache License 2.0. See LICENSE.
+
+Third-party components are used under their respective licenses. The principal
+components include:
+
+- React and React DOM — MIT
+- CodeMirror 6 and related packages — MIT
+- Zustand — MIT
+- marked — MIT
+- DOMPurify — Apache-2.0
+- Vite — MIT
+- Go runtime and standard library — BSD-3-Clause
+- golang.org/x/text — BSD-3-Clause
+
+@trimjs/web-app is used for fnOS host integration. Its npm package metadata did
+not declare a license at the time this notice was prepared. Review its upstream
+terms before redistributing bundled SDK code.
+
+Dependency versions are locked by the package and Go module files. This NOTICE
+is a summary, not a replacement for the full license texts supplied by each
+upstream project.

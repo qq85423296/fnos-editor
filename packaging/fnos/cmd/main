@@ -1,0 +1,82 @@
+#!/bin/bash
+set -u
+
+APP_DEST="${TRIM_APPDEST:?}"
+PKG_VAR="${TRIM_PKGVAR:?}"
+SOCKET_PATH="$APP_DEST/app.sock"
+PID_FILE="$PKG_VAR/app.pid"
+LOG_DIR="$PKG_VAR/logs"
+LOG_FILE="$LOG_DIR/app.log"
+BINARY="$APP_DEST/server"
+
+mkdir -p "$PKG_VAR/recovery" "$LOG_DIR"
+
+log() {
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
+}
+
+is_running() {
+  [ -r "$PID_FILE" ] || return 1
+  pid=$(tr -cd '0-9' < "$PID_FILE")
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$BINARY" ]
+}
+
+start() {
+  if is_running; then
+    return 0
+  fi
+  rm -f "$PID_FILE" "$SOCKET_PATH"
+  export FNOS_EDITOR_UI_DIR="$APP_DEST/ui/dist"
+  "$BINARY" -socket "$SOCKET_PATH" >> "$LOG_FILE" 2>&1 &
+  pid=$!
+  printf '%s' "$pid" > "$PID_FILE"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if is_running && [ -S "$SOCKET_PATH" ]; then
+      log "started pid=$pid socket=$SOCKET_PATH"
+      return 0
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      log "server exited during startup"
+      return 1
+    fi
+    sleep 1
+  done
+  log "startup timed out"
+  return 1
+}
+
+stop() {
+  if ! is_running; then
+    rm -f "$PID_FILE" "$SOCKET_PATH"
+    return 0
+  fi
+  pid=$(tr -cd '0-9' < "$PID_FILE")
+  kill -TERM "$pid" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if ! is_running; then
+      rm -f "$PID_FILE" "$SOCKET_PATH"
+      log "stopped pid=$pid"
+      return 0
+    fi
+    sleep 1
+  done
+  kill -KILL "$pid" 2>/dev/null || true
+  rm -f "$PID_FILE" "$SOCKET_PATH"
+  log "killed unresponsive pid=$pid"
+  return 0
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  status)
+    if is_running; then
+      exit 0
+    fi
+    rm -f "$PID_FILE"
+    exit 3
+    ;;
+  *) exit 1 ;;
+esac

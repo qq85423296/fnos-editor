@@ -1,0 +1,4 @@
+#!/bin/bash
+# Uninstall keeps user configuration, drafts and recovery backups by default.
+rm -f "${TRIM_APPDEST:?}/app.sock" "${TRIM_PKGVAR:?}/app.pid"
+exit 0

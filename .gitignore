@@ -1,0 +1,56 @@
+# 依赖与构建产物
+node_modules/
+prototype/node_modules/
+dist/
+prototype/dist/
+build/
+*.tsbuildinfo
+
+# 本地缓存和日志
+.cache/
+.npm-cache/
+*.log
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# Impeccable 运行材料；产品事实、设计令牌和界面契约应保留
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/reference/
+.impeccable/decision-*.json
+.impeccable/config.local.json
+
+# 临时浏览器配置
+.chrome/
+.browser-profile/
+
+# 本地环境、凭据与验证材料
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+artifacts/
+*.fpk
+
+# 测试与覆盖率输出
+coverage/
+*.out
+*.test
+
+# 编辑器临时文件
+*~
+*.swp
+*.swo
+
+# 本地二进制与参考材料
+apps/server/bin/
+100002*.jpg
+tests/poc-fixtures/link-outside.txt

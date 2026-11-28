@@ -1,0 +1,4 @@
+#!/bin/bash
+set -u
+mkdir -p "${TRIM_PKGVAR:?}/recovery" "${TRIM_PKGVAR:?}/logs" "${TRIM_PKGVAR:?}/drafts" "${TRIM_PKGVAR:?}/history"
+exit 0
