@@ -122,7 +122,7 @@ function getInitialRootMode(): boolean {
   }
 }
 
-export type OverlayKind = 'quick-open' | 'commands' | 'settings' | 'new-file' | 'new-folder' | 'file-info' | 'conflict' | 'recovery' | null;
+export type OverlayKind = 'quick-open' | 'commands' | 'settings' | 'updates' | 'new-file' | 'new-folder' | 'file-info' | 'conflict' | 'recovery' | null;
 
 export type WorkspaceStatus =
   | 'bootstrapping'

@@ -311,7 +311,7 @@ export function EditorWorkspace() {
                 <button onClick={() => setOverlay('file-info')}><Icon name="info" size={15} />文件信息</button>
                 <div className="menu-group-label">工作区</div>
                 <button onClick={() => setOverlay('recovery')}><Icon name="clock" size={15} />恢复中心</button>
-                <button onClick={() => setOverlay('settings')}><Icon name="download" size={15} />检查更新</button>
+                <button onClick={() => setOverlay('updates')}><Icon name="download" size={15} />检查更新</button>
                 <button disabled={!recentlyClosed.length} onClick={() => { void reopenClosedTab(); }}><Icon name="refresh" size={15} />重开最近关闭</button>
                 <div className="menu-group-label">导航</div>
                 <button onClick={() => setGotoOpen(true)}><Icon name="arrowDown" size={15} />跳转到行列</button>
