@@ -26,12 +26,14 @@ import (
 	"github.com/fnos-editor/server/internal/revision"
 	"github.com/fnos-editor/server/internal/save"
 	"github.com/fnos-editor/server/internal/types"
+	"github.com/fnos-editor/server/internal/updatecheck"
 )
 
 type Router struct {
 	cfg              *config.Config
 	store            *filestore.Store
 	fnosAPI          *fnosapi.Client
+	updates          *updatecheck.Checker
 	saveLocks        sync.Map // absolute target path -> *sync.Mutex
 	idempotencyLocks sync.Map // UID + idempotency key -> *sync.Mutex
 }
@@ -140,6 +142,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 		cfg:     cfg,
 		store:   filestore.NewStore(cfg),
 		fnosAPI: fnosapi.NewClient(cfg),
+		updates: updatecheck.New(cfg.Version, os.Getenv("FNOS_EDITOR_UPDATE_URL")),
 	}
 	if unresolved, err := save.RecoverPending(cfg.RecoveryDir()); err != nil {
 		for _, journal := range unresolved {
@@ -150,6 +153,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /app/{appname}/api/v1/platform/capabilities", r.capabilities)
+	mux.HandleFunc("GET /app/{appname}/api/v1/updates/check", r.checkUpdates)
 	mux.HandleFunc("GET /app/{appname}/api/v1/roots", r.listRoots)
 	mux.HandleFunc("POST /app/{appname}/api/v1/roots:resolve", r.resolveRoot)
 	mux.HandleFunc("DELETE /app/{appname}/api/v1/roots/{rootId}", r.deleteRoot)

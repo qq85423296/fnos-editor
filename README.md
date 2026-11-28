@@ -105,6 +105,21 @@ POC_PERSISTENCE=1 node scripts/production-ui-mock.mjs
 
 这些脚本需要可用的 CDP 浏览器环境，不作为普通 CI 的强制依赖。
 
+## 在线更新与更新日志
+
+应用设置中的“检查更新”会读取公开仓库的静态元数据：
+
+```text
+https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
+```
+
+- 比较当前版本与 GitHub 最新版本；
+- 显示发布日期和更新说明；
+- 提供完整 CHANGELOG 和 Release 下载入口；
+- 发布 GitHub Release 后，CI 自动更新 `update/latest.json`。
+
+自动安装暂未开放。只有签名 FPK、SHA256、应用名、架构和 fnOS 安装接口全部验收后，才允许启用自动更新；不会直接安装任意 JSON 指定的文件。
+
 ## 目录
 
 ```text

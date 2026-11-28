@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "version": "0.13.8",
+  "releasedAt": "2026-11-28",
+  "notes": [
+    "新增 GitHub 在线版本检测与更新日志入口",
+    "更多菜单按文件、工作区、导航分类，低频编辑操作可折叠",
+    "草稿恢复提示可关闭，旧授权目录可自动迁移"
+  ],
+  "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
+  "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
+  "packages": {},
+  "installSupported": false,
+  "installReason": "自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收"
+}

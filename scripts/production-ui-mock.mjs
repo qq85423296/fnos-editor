@@ -73,6 +73,7 @@ const session = {
 const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.8', latest: { version: '0.13.8', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
@@ -380,6 +381,12 @@ const rootDisabled = await evaluate(`document.querySelector('[aria-label="Root �
 await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.click()`);
 const rootEnabled = await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.getAttribute('aria-checked') === 'true' && localStorage.getItem('fnos-editor-root-mode') === '1'`);
 checks.push({ name: 'Root 开关与本地持久化', passed: rootDisabled.result.value && rootEnabled.result.value, details: { disabled: rootDisabled.result.value, enabled: rootEnabled.result.value } });
+if (process.env.POC_UPDATE === '1') {
+  await evaluate(`[...document.querySelectorAll('.settings-section button')].find(b=>b.textContent.includes('检查更新'))?.click()`);
+  await sleep(250);
+  const update = await evaluate(`({text:document.querySelector('.update-result')?.textContent||'',changelog:document.querySelector('.update-actions a')?.href||'',disabled:[...document.querySelectorAll('.update-actions button')].every(b=>b.disabled)})`);
+  checks.push({ name: 'GitHub 更新检测与日志入口', passed: update.result.value.text.includes('最新版本') && update.result.value.text.includes('GitHub') && update.result.value.changelog.includes('github.com') && update.result.value.disabled, details: update.result.value });
+}
 await evaluate(`document.querySelector('[aria-label="关闭对话框"]')?.click()`);
 await evaluate(`document.querySelector('[aria-label="查找与替换"]')?.click()`);
 await evaluate(`(()=>{const input=document.querySelector('#find-query'); const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; setter.call(input,'enabled'); input.dispatchEvent(new Event('input',{bubbles:true}));})()`);

@@ -5,6 +5,16 @@
 
 本文档按实际发生的工作记录，不把“文档完成”“代码存在”或“场景已设计”写成“功能已验收”。
 
+## 2026-11-28：GitHub 在线更新检测
+
+- 新增公开 `update/latest.json`，应用通过 raw.githubusercontent.com 检查版本；
+- 后端提供 `GET /updates/check`，支持 HTTPS、超时、大小限制、semver、错误元数据和重定向校验；
+- 设置新增当前版本、检查更新、更新说明、完整日志和 Release 下载入口；
+- Release 发布工作流自动更新静态元数据；
+- 自动安装保持禁用，必须等待签名 FPK、SHA256 和 fnOS 安装接口验收；
+- Go 测试／vet、前端类型检查、更新 UI 回归通过；
+- 当前版本：**0.13.8 未签名调试包**，x86 5,709,321 bytes，ARM 5,402,009 bytes。
+
 ## 2026-11-28：开源发布与 CI 验收
 
 - 项目已推送至 https://github.com/qq85423296/fnos-editor，主分支为 `main`；

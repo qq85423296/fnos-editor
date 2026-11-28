@@ -8,6 +8,7 @@ import type {
   ResolveRootRequest,
   RecoveryItem,
   SaveRecovery,
+  UpdateCheckResult,
   Root,
   SaveRequest,
 } from '../types';
@@ -157,6 +158,10 @@ export async function listDrafts(): Promise<{ items: RecoveryItem[] }> {
 export async function deleteDraftByPath(rootId: string, path: string): Promise<{ success: boolean }> {
   const params = new URLSearchParams({ rootId, path });
   return request('DELETE', `/drafts?${params}`);
+}
+
+export async function checkUpdates(): Promise<UpdateCheckResult> {
+  return request('GET', '/updates/check');
 }
 
 export async function listRecoveries(): Promise<{ items: SaveRecovery[] }> {

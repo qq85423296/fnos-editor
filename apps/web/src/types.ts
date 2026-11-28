@@ -79,6 +79,31 @@ export interface SaveRecovery {
   updatedAt: string;
 }
 
+export interface UpdatePackage {
+  url: string;
+  size: number;
+  sha256: string;
+}
+
+export interface UpdateMetadata {
+  version: string;
+  releasedAt: string;
+  notes: string[];
+  changelogUrl: string;
+  releaseUrl: string;
+  packages: Record<string, UpdatePackage>;
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latest: UpdateMetadata;
+  available: boolean;
+  installSupported: boolean;
+  installReason: string;
+  source: string;
+  checkedAt: string;
+}
+
 export interface SaveRequest {
   requestId: string;
   idempotencyKey: string;
