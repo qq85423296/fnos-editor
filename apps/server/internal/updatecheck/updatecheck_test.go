@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -237,5 +238,21 @@ func TestSourceValidationAndDefault(t *testing.T) {
 		if err := validateSourceURL(source); err == nil {
 			t.Errorf("invalid source %q accepted", source)
 		}
+	}
+}
+
+func TestLiveGitHubUpdateSource(t *testing.T) {
+	if os.Getenv("FNOS_EDITOR_LIVE_UPDATE") != "1" {
+		t.Skip("set FNOS_EDITOR_LIVE_UPDATE=1 to verify the public GitHub source")
+	}
+	result, err := New("0.13.7", DefaultSource).Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Latest.Version == "" || result.Source != DefaultSource {
+		t.Fatalf("unexpected live result: %+v", result)
+	}
+	if !result.Available {
+		t.Fatal("an intentionally older test version should have an available update")
 	}
 }

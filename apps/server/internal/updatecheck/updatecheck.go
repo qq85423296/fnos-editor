@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	DefaultSource   = "https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json"
+	DefaultSource   = "https://api.github.com/repos/qq85423296/fnos-editor/contents/update/latest.json"
 	InstallReason   = "自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收"
 	requestTimeout  = 8 * time.Second
 	maxResponseSize = 1 << 20
@@ -87,7 +87,7 @@ func (c *Checker) Check(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("create update request: %w", err)
 	}
 	req.Header.Set("User-Agent", "fnos-editor/"+c.currentVersion)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/vnd.github.raw+json")
 
 	resp, err := c.client.Do(req)
 	if err != nil {

@@ -3,7 +3,7 @@
 `latest.json` 是应用公开读取的版本元数据，地址：
 
 ```text
-https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
+https://api.github.com/repos/qq85423296/fnos-editor/contents/update/latest.json
 ```
 
 字段：

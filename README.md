@@ -110,7 +110,7 @@ POC_PERSISTENCE=1 node scripts/production-ui-mock.mjs
 应用设置中的“检查更新”会读取公开仓库的静态元数据：
 
 ```text
-https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
+https://api.github.com/repos/qq85423296/fnos-editor/contents/update/latest.json
 ```
 
 - 比较当前版本与 GitHub 最新版本；

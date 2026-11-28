@@ -1,5 +1,5 @@
 appname=fnos-editor
-version=0.13.8
+version=0.13.9
 display_name=飞牛编辑器
 desc=轻量可靠的 fnOS 原生文本与代码编辑器，支持编码保真、冲突检测和草稿恢复。
 source=thirdparty

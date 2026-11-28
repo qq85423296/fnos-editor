@@ -5,9 +5,15 @@
 
 本文档按实际发生的工作记录，不把“文档完成”“代码存在”或“场景已设计”写成“功能已验收”。
 
+## 2026-11-28：GitHub 更新源连通性修复
+
+- 默认更新源改为 GitHub API raw JSON 响应，避免当前网络环境对 raw.githubusercontent.com 的连接重置；
+- 新增可选 `FNOS_EDITOR_LIVE_UPDATE=1` 真实 GitHub 检测测试，旧版本可检测到更新；
+- 当前版本：**0.13.9 未签名调试包**，x86 5,708,838 bytes，ARM 5,401,660 bytes。
+
 ## 2026-11-28：GitHub 在线更新检测
 
-- 新增公开 `update/latest.json`，应用通过 raw.githubusercontent.com 检查版本；
+- 新增公开 `update/latest.json`，应用通过 GitHub API 的 raw JSON 响应检查版本；
 - 后端提供 `GET /updates/check`，支持 HTTPS、超时、大小限制、semver、错误元数据和重定向校验；
 - 设置新增当前版本、检查更新、更新说明、完整日志和 Release 下载入口；
 - Release 发布工作流自动更新静态元数据；
