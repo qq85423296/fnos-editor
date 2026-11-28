@@ -39,6 +39,10 @@ jobs:
           go test -v ./... 2>&1 | tee /tmp/fnos-editor-test.log
           status=${PIPESTATUS[0]}
           { echo '```text'; cat /tmp/fnos-editor-test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            escaped=$(tail -n 100 /tmp/fnos-editor-test.log | sed -e 's/%/%25/g' -e 's/\r/%0D/g' -e ':a;N;$!ba;s/\n/%0A/g')
+            printf '::error title=Go test failure::%s\n' "$escaped"
+          fi
           exit "$status"
       - name: Vet
         run: go vet ./...
