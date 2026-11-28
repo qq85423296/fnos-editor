@@ -40,11 +40,20 @@ func TestResolveAuthorizedRejectsSamePathRootInodeReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(root); err != nil {
+	// Keep the old inode alive under another name. Deleting first would allow
+	// filesystems such as overlayfs to reuse the same inode immediately.
+	if err := os.Rename(root, root+"-old"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Fatal(err)
+	}
+	_, replacement, err := SnapshotRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replacement == identity {
+		t.Fatal("test setup did not replace the root inode")
 	}
 	if _, err := ResolveAuthorized(canonical, "", identity); err == nil {
 		t.Fatal("same-path replacement inode retained the old grant")
