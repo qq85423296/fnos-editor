@@ -125,17 +125,6 @@ function SettingsPanel() {
     }
   };
   return <Modal title="编辑器设置" subtitle="设置在当前页面内立即生效" onClose={() => setOverlay(null)} size="drawer">
-    <div className="settings-section">
-      <Toggle label="Root 兼容模式" description="默认开启：授权目录内的子项可读写，不逐子目录检查 ACL；关闭后恢复 UID 权限检查" checked={rootMode} onChange={() => setRootMode(!rootMode)} />
-      <Toggle label="深色主题" description="跟随当前使用环境调整亮暗界面" checked={theme === 'dark'} onChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
-      <div className="setting-row"><div><strong>代码字号</strong><span>只影响代码和行号</span></div><output>{fontSize}px</output></div>
-      <input className="font-range" type="range" min="12" max="18" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} aria-label="代码字号" />
-      <div className="setting-row"><div><strong>缩进空格</strong><span>影响 Tab 缩进和状态栏显示</span></div><select value={indentSize} onChange={(event) => setIndentSize(Number(event.target.value))} aria-label="缩进空格"><option value={2}>2 个空格</option><option value={4}>4 个空格</option><option value={8}>8 个空格</option></select></div>
-      <Toggle label="自动换行" description="软换行不会修改文件原有换行符" checked={wordWrap} onChange={() => setWordWrap(!wordWrap)} />
-      <Toggle label="显示行号" description="大文件安全模式会自动降低高成本能力" checked={lineNumbers} onChange={() => setLineNumbers(!lineNumbers)} />
-      <Toggle label="显示空白符" description="空格显示为点，Tab 显示为箭头，便于检查缩进" checked={showWhitespace} onChange={() => setShowWhitespace(!showWhitespace)} />
-      <button className="button secondary full-width" onClick={() => { setRootMode(true); setTheme('light'); setFontSize(14); setWordWrap(false); setLineNumbers(true); setShowWhitespace(false); }}>恢复默认设置</button>
-    </div>
     <div className="settings-section update-section">
       <div className="setting-row"><div><strong>应用更新</strong><span>当前版本 {APP_VERSION} · 通过 GitHub 获取新版本和更新日志</span></div><button className="button secondary" onClick={() => void runUpdateCheck()} disabled={updateLoading}>{updateLoading ? '检查中…' : '检查更新'}</button></div>
       {updateError && <p className="update-error" role="alert">{updateError}</p>}
@@ -149,6 +138,17 @@ function SettingsPanel() {
         </div>
         <small>{updateResult.installReason}</small>
       </div>}
+    </div>
+    <div className="settings-section">
+      <Toggle label="Root 兼容模式" description="默认开启：授权目录内的子项可读写，不逐子目录检查 ACL；关闭后恢复 UID 权限检查" checked={rootMode} onChange={() => setRootMode(!rootMode)} />
+      <Toggle label="深色主题" description="跟随当前使用环境调整亮暗界面" checked={theme === 'dark'} onChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+      <div className="setting-row"><div><strong>代码字号</strong><span>只影响代码和行号</span></div><output>{fontSize}px</output></div>
+      <input className="font-range" type="range" min="12" max="18" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} aria-label="代码字号" />
+      <div className="setting-row"><div><strong>缩进空格</strong><span>影响 Tab 缩进和状态栏显示</span></div><select value={indentSize} onChange={(event) => setIndentSize(Number(event.target.value))} aria-label="缩进空格"><option value={2}>2 个空格</option><option value={4}>4 个空格</option><option value={8}>8 个空格</option></select></div>
+      <Toggle label="自动换行" description="软换行不会修改文件原有换行符" checked={wordWrap} onChange={() => setWordWrap(!wordWrap)} />
+      <Toggle label="显示行号" description="大文件安全模式会自动降低高成本能力" checked={lineNumbers} onChange={() => setLineNumbers(!lineNumbers)} />
+      <Toggle label="显示空白符" description="空格显示为点，Tab 显示为箭头，便于检查缩进" checked={showWhitespace} onChange={() => setShowWhitespace(!showWhitespace)} />
+      <button className="button secondary full-width" onClick={() => { setRootMode(true); setTheme('light'); setFontSize(14); setWordWrap(false); setLineNumbers(true); setShowWhitespace(false); }}>恢复默认设置</button>
     </div>
   </Modal>;
 }
