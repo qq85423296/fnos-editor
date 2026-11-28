@@ -73,7 +73,7 @@ const session = {
 const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.10', latest: { version: '0.13.10', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.11', latest: { version: '0.13.11', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
@@ -390,7 +390,9 @@ if (process.env.POC_UPDATE === '1') {
   await evaluate(`document.querySelector('[aria-label="更多文件操作"]')?.click()`);
   await evaluate(`[...document.querySelectorAll('.editor-more-menu button')].find(b=>b.textContent.includes('检查更新'))?.click()`);
   const updateEntry = await evaluate(`document.querySelector('.modal-body')?.firstElementChild?.classList.contains('update-section')`);
-  checks.push({ name: 'GitHub 更新检测与日志入口', passed: updateTop.result.value && updateEntry.result.value && update.result.value.text.includes('最新版本') && update.result.value.text.includes('GitHub') && update.result.value.changelog.includes('github.com') && update.result.value.disabled, details: { ...update.result.value, top: updateTop.result.value, entry: updateEntry.result.value } });
+  await evaluate(`document.querySelector('[aria-label="关闭对话框"]')?.click()`);
+  const sidebar = await evaluate(`({text:document.querySelector('.sidebar-update-links')?.textContent||'',repo:document.querySelector('.sidebar-update-links a')?.href||''})`);
+  checks.push({ name: 'GitHub 更新检测与日志入口', passed: updateTop.result.value && updateEntry.result.value && sidebar.result.value.text.includes('检查更新') && sidebar.result.value.text.includes('GitHub') && sidebar.result.value.repo.includes('github.com/qq85423296/fnos-editor') && update.result.value.text.includes('最新版本') && update.result.value.text.includes('GitHub') && update.result.value.changelog.includes('github.com') && update.result.value.disabled, details: { ...update.result.value, top: updateTop.result.value, entry: updateEntry.result.value, sidebar: sidebar.result.value } });
 }
 await evaluate(`document.querySelector('[aria-label="关闭对话框"]')?.click()`);
 await evaluate(`document.querySelector('[aria-label="查找与替换"]')?.click()`);

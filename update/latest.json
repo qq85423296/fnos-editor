@@ -1,8 +1,9 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.10",
+  "version": "0.13.11",
   "releasedAt": "2026-11-28",
   "notes": [
+    "左下角固定显示检查更新、GitHub 仓库和当前版本",
     "应用更新入口移到设置顶部，并加入工作区菜单",
     "默认更新源使用 GitHub API raw 响应，适配更多网络环境",
     "新增 GitHub 在线版本检测与更新日志入口",
