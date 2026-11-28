@@ -1,11 +1,11 @@
 appname=fnos-editor
-version=0.13.12
-display_name=飞牛编辑器
+version=0.13.13
+display_name=文档编辑器
 desc=轻量可靠的 fnOS 原生文本与代码编辑器，支持编码保真、冲突检测和草稿恢复。
 source=thirdparty
 platform=x86
-maintainer=fnos-editor-team
-maintainer_url=https://github.com/fnos-editor
+maintainer=qq85423296
+maintainer_url=https://github.com/qq85423296/fnos-editor
 os_min_version=1.2.0401
 micro_app=true
 desktop_uidir=ui

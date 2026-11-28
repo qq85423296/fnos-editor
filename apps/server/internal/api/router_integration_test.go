@@ -384,6 +384,15 @@ func TestIntegrationEntriesSortFilesBeforeDirectories(t *testing.T) {
 
 func basePathForTest() string { return "/app/fnos-editor/api/v1" }
 
+func TestStoreModeDisablesRootCompatibility(t *testing.T) {
+	router := &Router{cfg: &config.Config{StoreMode: true}}
+	req := httptest.NewRequest(http.MethodGet, "http://nas.local/app/fnos-editor/api/v1/entries", nil)
+	req.Header.Set("X-Fnos-Editor-Root-Mode", "1")
+	if router.rootMode(req) {
+		t.Fatal("store build must keep UID ACL checks instead of root compatibility")
+	}
+}
+
 func TestIntegrationDeleteEntry(t *testing.T) {
 	server, authorized, _ := newIntegrationServer(t)
 	base := basePathForTest()

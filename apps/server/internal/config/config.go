@@ -18,6 +18,7 @@ type Config struct {
 	UID        int
 	IsAdmin    bool
 	Version    string
+	StoreMode  bool
 }
 
 func Load() *Config {
@@ -34,7 +35,8 @@ func Load() *Config {
 		APISocket:  envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		UID:        uid,
 		IsAdmin:    isAdmin,
-		Version:    "0.13.12",
+		Version:    "0.13.13",
+		StoreMode:  os.Getenv("FNOS_EDITOR_STORE") == "1",
 	}
 }
 

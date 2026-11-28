@@ -41,8 +41,8 @@ type Router struct {
 // rootMode is an explicit user-selectable compatibility mode. It is enabled
 // by default, but only after a root has been authorized. It never grants a new
 // root or permits traversal outside that root.
-func rootMode(req *http.Request) bool {
-	return req.Header.Get("X-Fnos-Editor-Root-Mode") != "0"
+func (r *Router) rootMode(req *http.Request) bool {
+	return !r.cfg.StoreMode && req.Header.Get("X-Fnos-Editor-Root-Mode") != "0"
 }
 
 type accessError struct {
@@ -74,7 +74,7 @@ func (r *Router) resolveAuthorizedPath(req *http.Request, uid int, root types.Ro
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "AUTHORIZATION_REQUIRED", "授权已撤销或权限不足，请重新授权"}
 	}
 	permissions := accessPermissions{rootReadable, rootWritable, rootDeletable}
-	if !rootMode(req) {
+	if !r.rootMode(req) {
 		permissions.readable, permissions.writable, permissions.deletable, err = r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
 		if err != nil || !permissions.readable || (write && !permissions.writable) {
 			return "", accessPermissions{}, &accessError{http.StatusForbidden, "FORBIDDEN", "没有访问权限"}
@@ -97,7 +97,7 @@ func (r *Router) resolveAuthorizedParent(req *http.Request, uid int, root types.
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "AUTHORIZATION_REQUIRED", "授权已撤销或目录不可写"}
 	}
 	permissions := accessPermissions{rootReadable, rootWritable, rootDeletable}
-	if !rootMode(req) {
+	if !r.rootMode(req) {
 		_, writable, deletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, filepath.Dir(absPath))
 		if err != nil || !writable {
 			return "", accessPermissions{}, &accessError{http.StatusForbidden, "READ_ONLY", "目录不可写"}
@@ -320,14 +320,14 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 	}
 
 	root := types.Root{
-		Kind:        kind,
-		DisplayName: filepath.Base(rootPath),
-		DisplayPath: displayPath,
-		OpenPath:    openPath,
-		AbsPath:     rootPath,
-		Readable:    readable,
-		Writable:    writable,
-		UID:         uid,
+		Kind:          kind,
+		DisplayName:   filepath.Base(rootPath),
+		DisplayPath:   displayPath,
+		OpenPath:      openPath,
+		AbsPath:       rootPath,
+		Readable:      readable,
+		Writable:      writable,
+		UID:           uid,
 		Device:        identity.Device,
 		Inode:         identity.Inode,
 		SnapshotReady: true,
@@ -411,7 +411,7 @@ func (r *Router) listEntries(w http.ResponseWriter, req *http.Request) {
 			continue
 		}
 		entryReadable, entryWritable := true, true
-		if !rootMode(req) {
+		if !r.rootMode(req) {
 			entryReadable, entryWritable, _, _ = r.fnosAPI.CheckUserACL(req.Context(), uid, entryPath)
 		}
 		// Keep the real directory shape visible, but never open unreadable
@@ -1018,7 +1018,7 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	deletable := permissions.deletable
-	if !rootMode(req) {
+	if !r.rootMode(req) {
 		var err error
 		_, _, deletable, err = r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
 		if err != nil || !deletable {

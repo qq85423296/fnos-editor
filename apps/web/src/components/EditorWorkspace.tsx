@@ -271,7 +271,7 @@ export function EditorWorkspace() {
               <button className={`inline-tab-pin ${tab.pinned ? 'active' : ''}`} onClick={(event) => { event.stopPropagation(); togglePinTab(tab.session.fileSessionId); }} aria-label={tab.pinned ? `取消固定 ${tab.session.meta.name}` : `固定 ${tab.session.meta.name}`} title={tab.pinned ? '取消固定' : '固定文件'}><Icon name="pin" size={11} /></button>
               <button className="inline-tab-close" disabled={tab.pinned} onClick={() => closeWithGuard([tab.session.fileSessionId], () => closeTab(tab.session.fileSessionId))} aria-label={`关闭 ${tab.session.meta.name}`} title={tab.pinned ? '固定文件不可关闭' : '关闭文件'}><Icon name="x" size={12} /></button>
             </div>;
-          }) : <span className="current-file">飞牛编辑器</span>}
+          }) : <span className="current-file">文档编辑器</span>}
         </div>
         {tabs.length > 3 && <details ref={tabOverflowRef} className="tab-overflow" onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false; }}>
           <summary className="icon-button" aria-label="查看全部文件"><Icon name="more" size={16} /></summary>

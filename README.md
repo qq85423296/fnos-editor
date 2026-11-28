@@ -1,4 +1,4 @@
-# 飞牛编辑器（fnOS Editor）
+# 文档编辑器（fnOS Editor）
 
 面向飞牛 fnOS 的原生文本、代码与 Markdown 编辑器。前端使用 React、TypeScript 和 CodeMirror 6，后端使用 Go，通过 fnOS 统一网关与 Unix Socket 提供文件服务。
 
@@ -104,6 +104,23 @@ POC_PERSISTENCE=1 node scripts/production-ui-mock.mjs
 ```
 
 这些脚本需要可用的 CDP 浏览器环境，不作为普通 CI 的强制依赖。
+
+## 上架合规构建
+
+上架版本不使用 Root 进程，应用名称为“文档编辑器”，并隐藏 Root 兼容开关：
+
+```bash
+bash scripts/build-store-fpk.sh
+```
+
+输出目录：
+
+```text
+build/store/x86/fnos-editor.fpk
+build/store/arm/fnos-editor.fpk
+```
+
+`run-as=package`、UID ACL、授权根、路径身份和保存安全仍保留。Root 调试包是另一套构建产物，不与上架包混用。
 
 ## 在线更新与更新日志
 

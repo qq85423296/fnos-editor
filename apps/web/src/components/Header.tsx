@@ -9,7 +9,7 @@ export function Header() {
       <div className="brand-area">
         <div className="brand-mark"><Icon name="code" size={19} /></div>
         <div className="brand-copy">
-          <strong>飞牛编辑器</strong>
+          <strong>文档编辑器</strong>
           <span>可靠保存每一份文件</span>
         </div>
       </div>

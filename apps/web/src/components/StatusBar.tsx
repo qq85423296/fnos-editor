@@ -1,5 +1,6 @@
 
 import { useWorkspace } from '../stores/workspace';
+import { STORE_BUILD } from '../version';
 import { Icon } from './Icon';
 
 export function StatusBar() {
@@ -12,7 +13,7 @@ export function StatusBar() {
       <div className="status-left">
         <span className={`connection-state ${connection === 'offline' ? 'is-offline' : ''}`}><i className="status-dot" />{connection === 'offline' ? 'NAS 连接异常' : status === 'fatal-error' ? '连接异常' : 'NAS 已连接'}</span>
         <span title={currentRoot?.displayPath || '当前授权目录'}><Icon name="shield" size={12} />{currentRoot?.displayName || '已授权目录'}</span>
-        {rootMode && <span className="root-mode-status" title="Root 兼容模式：授权目录内的子项可读写">Root</span>}
+        {!STORE_BUILD && rootMode && <span className="root-mode-status" title="Root 兼容模式：授权目录内的子项可读写">Root</span>}
         {activeTab && <span className={activeTab.status === 'dirty' ? 'draft-status is-dirty' : 'draft-status'}>{saveStateLabel(activeTab.status)}</span>}
       </div>
       <div className="status-right">

@@ -4,7 +4,7 @@ import { Modal } from './Modal';
 import { FileTypeIcon, Icon } from './Icon';
 import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates } from '../api/client';
 import type { FileSession, RecoveryItem, SaveRecovery, UpdateCheckResult } from '../types';
-import { APP_VERSION } from '../version';
+import { APP_VERSION, STORE_BUILD } from '../version';
 
 export function AppOverlays() {
   const { overlay } = useWorkspace();
@@ -113,7 +113,7 @@ function SettingsPanel() {
   const { setOverlay, theme, setTheme, fontSize, setFontSize, wordWrap, setWordWrap, lineNumbers, setLineNumbers, showWhitespace, setShowWhitespace, indentSize, setIndentSize, rootMode, setRootMode } = useWorkspace();
   return <Modal title="编辑器设置" subtitle="设置在当前页面内立即生效" onClose={() => setOverlay(null)} size="drawer">
     <div className="settings-section">
-      <Toggle label="Root 兼容模式" description="默认开启：授权目录内的子项可读写，不逐子目录检查 ACL；关闭后恢复 UID 权限检查" checked={rootMode} onChange={() => setRootMode(!rootMode)} />
+      {!STORE_BUILD && <Toggle label="Root 兼容模式" description="默认开启：授权目录内的子项可读写，不逐子目录检查 ACL；关闭后恢复 UID 权限检查" checked={rootMode} onChange={() => setRootMode(!rootMode)} />}
       <Toggle label="深色主题" description="跟随当前使用环境调整亮暗界面" checked={theme === 'dark'} onChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
       <div className="setting-row"><div><strong>代码字号</strong><span>只影响代码和行号</span></div><output>{fontSize}px</output></div>
       <input className="font-range" type="range" min="12" max="18" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} aria-label="代码字号" />
