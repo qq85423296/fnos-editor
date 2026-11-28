@@ -36,6 +36,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
+          set +e
           go test -v ./... 2>&1 | tee /tmp/fnos-editor-test.log
           status=${PIPESTATUS[0]}
           { echo '```text'; cat /tmp/fnos-editor-test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
