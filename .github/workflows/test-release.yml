@@ -37,6 +37,11 @@ jobs:
           TMPDIR: /dev/shm
           GOTMPDIR: /dev/shm
         run: bash scripts/build-store-fpk.sh
+      - name: Name release assets by architecture
+        run: |
+          mkdir -p build/store/release
+          cp build/store/x86/fnos-editor.fpk build/store/release/fnos-editor-x86.fpk
+          cp build/store/arm/fnos-editor.fpk build/store/release/fnos-editor-arm.fpk
       - name: Publish prerelease with x86 and ARM packages
         uses: softprops/action-gh-release@v2
         with:
@@ -51,5 +56,5 @@ jobs:
             - 当前包未签名，仅用于自愿测试，不提供自动安装；
             - 请先在测试目录验证，不要用于重要文件的唯一副本。
           files: |
-            build/store/x86/fnos-editor.fpk
-            build/store/arm/fnos-editor.fpk
+            build/store/release/fnos-editor-x86.fpk
+            build/store/release/fnos-editor-arm.fpk
