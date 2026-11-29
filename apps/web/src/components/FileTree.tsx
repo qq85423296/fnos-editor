@@ -45,8 +45,9 @@ async function writeClipboard(value: string): Promise<void> {
 }
 
 export function FileTree() {
-  const { roots, currentRootId, currentPath, activeTabId, tabs, openFile, resolveRoot, setError, error, setOverlay, setNewEntryTarget, setNotice, loadRoots, loadEntries, directoryVersion } = useWorkspace();
+  const { roots, currentRootId, currentPath, activeTabId, tabs, openFile, resolveRoot, removeRoot, setError, error, setOverlay, setNewEntryTarget, setNotice, loadRoots, loadEntries, directoryVersion } = useWorkspace();
   const [contextMenu, setContextMenu] = useState<MenuTarget | null>(null);
+  const [manageRootsOpen, setManageRootsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem('fnos-editor-sidebar-width'));
@@ -147,8 +148,10 @@ export function FileTree() {
 
   const authorize = async () => {
     try {
-      const path = await pickAuthorizedDirectory();
-      await resolveRoot(path, 'picker');
+      const selectedPath = await pickAuthorizedDirectory();
+      const rootPath = userHomeRoot(selectedPath);
+      if (rootPath !== selectedPath) await authorizeFile(rootPath);
+      await resolveRoot(rootPath, 'picker');
       // A fresh grant may change inherited permissions throughout the tree.
       // Never keep stale locked entries from before the host confirmation.
       invalidateTreeRequests();
@@ -179,6 +182,17 @@ export function FileTree() {
     } catch (err) {
       setError(String(err));
     }
+  };
+
+  const removeAuthorizedRoot = async (root: Root) => {
+    if (!window.confirm(`确定移除“${root.displayName}”的授权吗？只移除应用授权，不删除文件。`)) return;
+    const removed = await removeRoot(root.rootId);
+    if (!removed) return;
+    invalidateTreeRequests();
+    setChildrenMap({});
+    setNextCursors({});
+    setExpanded(new Set());
+    setNotice('已移除授权目录');
   };
 
   useEffect(() => {
@@ -483,7 +497,7 @@ export function FileTree() {
         {visibleRoots.length === 0 && <div className="tree-empty">打开文件后，这里会显示它的归属目录。</div>}
       </nav>
       <div className="sidebar-footer">
-        <button onClick={authorize}><Icon name="shield" size={15} /><span>管理授权目录</span><Icon name="chevron" size={13} /></button>
+        <button onClick={() => setManageRootsOpen(true)}><Icon name="shield" size={15} /><span>管理授权目录</span><Icon name="chevron" size={13} /></button>
         <p>仅能访问你明确授权的位置</p>
         <div className="sidebar-update-links">
           <button onClick={() => setOverlay('updates')} aria-label="左下角检查更新" title="检查 GitHub 更新"><Icon name="download" size={13} /><span>检查更新</span></button>
@@ -506,6 +520,12 @@ export function FileTree() {
         {(contextMenu.entry?.readable ?? true) && (contextMenu.entry || contextMenu.root.kind === 'single-file') && <button onClick={() => { setDeleteTarget({ root: contextMenu.root, entry: contextMenu.entry }); setContextMenu(null); }}><Icon name="external" size={14} />在文件管理器中删除</button>}
       </div>
     </div>}
+    {manageRootsOpen && <Modal title="管理授权目录" subtitle="只显示你明确授权的位置，可添加或移除" onClose={() => setManageRootsOpen(false)} size="small" footer={<button className="button secondary" onClick={() => { void authorize().then(() => setManageRootsOpen(false)); }}>添加授权目录</button>}>
+      <div className="root-manage-list">{roots.map((root) => <div className="root-manage-item" key={root.rootId}>
+        <div><strong>{root.displayName}</strong><span>{root.displayPath}</span></div>
+        <button className="icon-button" onClick={() => { void removeAuthorizedRoot(root); setManageRootsOpen(false); }} aria-label={`移除授权目录 ${root.displayName}`} title="移除授权，不删除文件"><Icon name="trash" size={15} /></button>
+      </div>)}</div>
+    </Modal>}
     {deleteTarget && <Modal title="在文件管理器中删除" subtitle="应用内不直接删除文件" onClose={() => setDeleteTarget(null)} size="small" footer={<><button className="button secondary" onClick={() => setDeleteTarget(null)}>取消</button><button className="button primary" onClick={() => void openInFileManager()}><Icon name="external" size={14} />打开文件管理器</button></>}>
       <div className="delete-confirm"><Icon name="info" size={22} /><p>当前 fnOS 开放能力不提供应用内删除。请在系统文件管理器中确认<strong>{deleteTarget.entry?.name ?? deleteTarget.root.displayName}</strong>的删除或回收站操作。</p><code>{deleteTarget.entry?.fullPath || deleteTarget.root.displayPath}</code><p>未保存的草稿会保留在恢复中心。</p></div>
     </Modal>}
@@ -616,6 +636,11 @@ function TreeBranch({ root, entry, level, filter, expanded, childrenMap, nextCur
     {isDirectory && isExpanded && treeErrors[key] && <div className="tree-error-actions" style={style}><span>加载失败</span>{treeErrors[key].includes('重新授权') && <button onClick={() => void onReauthorize(root)}>重新授权</button>}<button onClick={() => void onLoadMore(root.rootId, nodePath)}>重试</button></div>}
     {isDirectory && isExpanded && nextCursors[key] && <button className="tree-more" style={style} onClick={() => void onLoadMore(root.rootId, nodePath)}>继续加载…</button>}
   </>;
+}
+
+function userHomeRoot(path: string): string {
+  const match = path.match(/^\/vol\d+\/\d+(?=\/|$)/);
+  return match ? match[0] : path;
 }
 
 function getLanguage(filename: string): string {

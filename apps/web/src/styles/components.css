@@ -300,6 +300,12 @@
 .readonly-note { color: var(--warning); font-size: 11px; }
 .save-recovery-section { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .save-recovery-section h3 { margin: 0; color: var(--text-primary); font-size: 13px; }
+.root-manage-list { display: flex; flex-direction: column; gap: 8px; }
+.root-manage-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); }
+.root-manage-item > div { flex: 1; min-width: 0; }
+.root-manage-item strong, .root-manage-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.root-manage-item span { margin-top: 3px; color: var(--text-muted); font-size: 11px; }
+.exit-confirm-copy { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
 .update-standalone { display: flex; flex-direction: column; gap: 12px; }
 .update-section { margin: 0 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--border); }
 .update-result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-surface); }

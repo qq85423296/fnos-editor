@@ -183,6 +183,7 @@ export function useEditorAdapter(
   options: EditorAdapterOptions,
 ) {
   const viewRef = useRef<EditorView | null>(null);
+  const programmaticChangeRef = useRef(false);
   const optionsRef = useRef(options);
   const compartmentsRef = useRef<Compartments | null>(null);
   optionsRef.current = options;
@@ -269,7 +270,11 @@ export function useEditorAdapter(
       compartments.theme.of(editorTheme(o.theme)),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
-          optionsRef.current.onChange(update.state.doc.toString());
+          if (programmaticChangeRef.current) {
+            programmaticChangeRef.current = false;
+          } else {
+            optionsRef.current.onChange(update.state.doc.toString());
+          }
         }
         if (update.selectionSet || update.docChanged) {
           const pos = update.state.selection.main.head;
@@ -342,6 +347,7 @@ export function useEditorAdapter(
     setContent: (content: string) => {
       const view = viewRef.current;
       if (!view) return;
+      programmaticChangeRef.current = true;
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content } });
     },
     focus: () => viewRef.current?.focus(),

@@ -29,13 +29,25 @@ export async function openFileManager(path: string): Promise<void> {
   await trimApp.openFileManager(path);
 }
 
-export async function syncHostState(dirty: boolean) {
+export async function syncHostState(_dirty: boolean) {
   try {
     await trimApp.ready();
-    await trimApp.setExitPageTips(dirty ? { title: '离开此页面', content: '有未保存的修改，是否离开？' } : undefined);
+    // Unsaved changes are handled by our in-app close dialog, not a second
+    // native exit prompt. The parameter remains for callers and host versions.
+    await trimApp.setExitPageTips(undefined);
   } catch {
     // Standalone web and unsupported hosts keep their own local state.
   }
+}
+
+export async function closeHostApp(): Promise<void> {
+  await trimApp.ready();
+  await trimApp.close();
+}
+
+export async function refreshHostToken(): Promise<void> {
+  await trimApp.ready();
+  await trimApp.refreshToken();
 }
 
 export async function getHostTheme(): Promise<'light' | 'dark' | undefined> {

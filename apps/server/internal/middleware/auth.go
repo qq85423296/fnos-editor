@@ -56,8 +56,10 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// CSRFGuard rejects explicit cross-site writes and requires JSON plus a business
-// request ID. Gateway scheme/port differences are allowed for the same host.
+// CSRFGuard requires JSON plus a business request ID for writes. Explicit
+// different-host origins are rejected, while fnOS WebView null/empty origins
+// and same-host gateway scheme/port differences are allowed. GatewayAuth still
+// authenticates the UID before any route handler runs.
 func CSRFGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
@@ -67,12 +69,15 @@ func CSRFGuard(next http.Handler) http.Handler {
 		fetchSite := r.Header.Get("Sec-Fetch-Site")
 		mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		requestID := strings.TrimSpace(r.Header.Get("X-Request-Id"))
-		if fetchSite == "cross-site" || mediaErr != nil || mediaType != "application/json" || requestID == "" || len(requestID) > 128 {
+		if mediaErr != nil || mediaType != "application/json" || requestID == "" || len(requestID) > 128 {
 			writeError(w, r, http.StatusForbidden, "FORBIDDEN", "写请求必须包含同源证明、JSON 类型和业务请求头")
 			return
 		}
-		origin := r.Header.Get("Origin")
-		if origin != "" && !sameOriginRequest(origin, r) {
+		origin := strings.TrimSpace(r.Header.Get("Origin"))
+		// Android WebView can use an opaque origin and label the gateway hop as
+		// cross-site even though the request carries fnOS identity and business
+		// headers. Sec-Fetch-Site alone must not override the explicit host check.
+		if origin != "" && !strings.EqualFold(origin, "null") && !sameOriginRequest(origin, r) {
 			log.Printf("csrf reject origin=%q host=%q forwardedHost=%q secFetchSite=%q", origin, r.Host, r.Header.Get("X-Forwarded-Host"), fetchSite)
 			writeError(w, r, http.StatusForbidden, "FORBIDDEN", "跨站请求被拒绝")
 			return
@@ -115,7 +120,7 @@ func sameOrigin(origin, requestScheme, requestHost string) bool {
 	}
 	// fnOS gateways may forward the same browser origin through a different
 	// scheme or internal port. Keep the host boundary, but do not reject those
-	// deployment details. Explicit cross-site requests are still rejected above.
+	// deployment details. Explicit different-host origins are rejected above.
 	return strings.EqualFold(parsed.Hostname(), requestURL.Hostname())
 }
 

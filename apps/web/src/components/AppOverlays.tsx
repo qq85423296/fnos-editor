@@ -3,6 +3,7 @@ import { useWorkspace, hasUnsavedChanges } from '../stores/workspace';
 import { Modal } from './Modal';
 import { FileTypeIcon, Icon } from './Icon';
 import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates } from '../api/client';
+import { closeHostApp } from '../fnos/bridge';
 import type { FileSession, RecoveryItem, SaveRecovery, UpdateCheckResult } from '../types';
 import { APP_VERSION, STORE_BUILD } from '../version';
 
@@ -17,6 +18,7 @@ export function AppOverlays() {
   if (overlay === 'file-info') return <FileInfoPanel />;
   if (overlay === 'conflict') return <ConflictPanel />;
   if (overlay === 'recovery') return <RecoveryPanel />;
+  if (overlay === 'exit-confirm') return <ExitConfirmPanel />;
   return null;
 }
 
@@ -106,6 +108,29 @@ function QuickOpen({ commands = false }: { commands?: boolean }) {
       </button>)}
       {!items.length && <div className="palette-empty"><Icon name="search" size={22} /><strong>没有匹配结果</strong><span>请调整关键词，或先选择授权目录。</span></div>}
     </div>
+  </Modal>;
+}
+
+function ExitConfirmPanel() {
+  const { tabs, setOverlay, saveTab, setError } = useWorkspace();
+  const unsaved = tabs.filter(hasUnsavedChanges);
+  const close = async () => {
+    try {
+      await closeHostApp();
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+  const saveAndClose = async () => {
+    for (const tab of unsaved) await saveTab(tab.session.fileSessionId);
+    if (useWorkspace.getState().tabs.some(hasUnsavedChanges)) {
+      setError('部分文件保存失败，请处理后再关闭');
+      return;
+    }
+    await close();
+  };
+  return <Modal title="关闭前确认" subtitle={unsaved.length ? `${unsaved.length} 个文件有未保存修改` : '没有未保存修改'} onClose={() => setOverlay(null)} size="small" footer={<><button className="button secondary" onClick={() => setOverlay(null)}>取消</button><button className="button secondary" onClick={() => void close()}>保留草稿并关闭</button><button className="button primary" onClick={() => void saveAndClose()}>保存并关闭</button></>}>
+    <p className="exit-confirm-copy">{unsaved.length ? '请选择保存后关闭，或保留草稿后关闭。草稿不会因为这个选择被删除。' : '可以直接关闭应用。'}</p>
   </Modal>;
 }
 

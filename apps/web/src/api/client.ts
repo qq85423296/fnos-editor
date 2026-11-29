@@ -93,6 +93,10 @@ export async function getCapabilities(): Promise<PlatformCapabilities> {
   return request<PlatformCapabilities>('GET', '/platform/capabilities');
 }
 
+export async function getSessionStatus(): Promise<{ authenticated: boolean; uid: number; checkedAt: string }> {
+  return request('GET', '/session/status');
+}
+
 // --- Roots ---
 
 export async function listRoots(): Promise<{ items: Root[] }> {

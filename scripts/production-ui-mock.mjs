@@ -68,17 +68,19 @@ const session = {
   fileSessionId: 'fs_assoc', rootId: root.rootId, path: openPath,
   meta: { name: fileName, displayPath: targetPath, size: 15, modifiedAt: new Date().toISOString(), revision: 'rev_mock123', readable: true, writable: true, deletable: true, mode: 'edit', maxLineLength: 0 },
   format: { encoding: 'UTF-8', bom: false, eol: 'LF', finalNewline: true },
-  content: fileName === 'app.log' ? logContent : fileName.endsWith('.json') ? '{"enabled":false,"name":"示例"}\n' : 'enabled: false\n', draft: process.env.POC_DISMISS_NOTICE === '1' ? { draftId: 'draft_mock', fileSessionId: 'fs_assoc', baseRevision: 'rev_mock', clientRevision: 1, serverRevision: 1, format: { encoding: 'UTF-8', bom: false, eol: 'LF', finalNewline: true }, content: 'enabled: true\n', savedAt: new Date().toISOString() } : null, createdAt: new Date().toISOString(),
+  content: fileName === 'app.log' ? logContent : fileName === 'crlf.txt' ? 'line1\r\nline2\r\n' : fileName.endsWith('.json') ? '{"enabled":false,"name":"示例"}\n' : 'enabled: false\n', draft: process.env.POC_DISMISS_NOTICE === '1' ? { draftId: 'draft_mock', fileSessionId: 'fs_assoc', baseRevision: 'rev_mock', clientRevision: 1, serverRevision: 1, format: { encoding: 'UTF-8', bom: false, eol: 'LF', finalNewline: true }, content: 'enabled: true\n', savedAt: new Date().toISOString() } : null, createdAt: new Date().toISOString(),
 };
 const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.13', latest: { version: '0.13.13', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.14', latest: { version: '0.13.14', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
   }
   if (url.endsWith('/roots') && method === 'GET') return { items: [] };
+  if (url.includes('/roots/') && method === 'DELETE') return { success: true };
   if (url.endsWith('/roots:resolve')) return root;
   if (url.includes('/file-sessions') && method === 'POST') {
     const body = postData ? JSON.parse(postData) : {};
@@ -201,7 +203,34 @@ if (process.env.POC_AUTH_EXPIRED === '1') {
   ws.close();
   process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
 }
-checks.push({ name: '文件关联自动打开', passed: initial.result.value.editor.includes(process.env.POC_DISMISS_NOTICE === '1' ? 'enabled: true' : fileName === 'app.log' ? 'ERROR' : fileName.endsWith('.json') ? '"enabled":false' : 'enabled: false') && initial.result.value.title.includes(fileName), details: initial.result.value });
+checks.push({ name: '文件关联自动打开', passed: initial.result.value.editor.includes(process.env.POC_DISMISS_NOTICE === '1' ? 'enabled: true' : fileName === 'app.log' ? 'ERROR' : fileName === 'crlf.txt' ? 'line1' : fileName.endsWith('.json') ? '"enabled":false' : 'enabled: false') && initial.result.value.title.includes(fileName), details: initial.result.value });
+if (process.env.POC_CLEAN_EXIT === '1') {
+  const clean = await evaluate(`({dirty:Boolean(document.querySelector('.dirty-dot')),saveDisabled:document.querySelector('.save-button')?.disabled})`);
+  await evaluate(`window.onAppHeaderGoBack?.()`);
+  const cleanClose = await evaluate(`document.querySelector('.modal-heading h2')?.textContent||''`);
+  await evaluate(`document.querySelector('.cm-content')?.focus()`);
+  await send('Input.insertText', { text: 'x' });
+  await evaluate(`window.onAppHeaderGoBack?.()`);
+  const dirtyClose = await evaluate(`({title:document.querySelector('.modal-heading h2')?.textContent||'',text:document.querySelector('.modal-panel')?.textContent||''})`);
+  checks.push({ name: '无修改不误报与应用内关闭确认', passed: !clean.result.value.dirty && clean.result.value.saveDisabled && cleanClose.result.value !== '关闭前确认' && dirtyClose.result.value.title === '关闭前确认' && dirtyClose.result.value.text.includes('保存并关闭') && dirtyClose.result.value.text.includes('保留草稿并关闭'), details: { clean: clean.result.value, cleanClose: cleanClose.result.value, dirtyClose: dirtyClose.result.value } });
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+  clearInterval(interval);
+  ws.close();
+  process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
+}
+if (process.env.POC_ROOT_MANAGE === '1') {
+  await evaluate(`[...document.querySelectorAll('.sidebar-footer button')].find(b=>b.textContent.includes('管理授权目录'))?.click()`);
+  const manage = await evaluate(`document.querySelector('.root-manage-list')?.textContent||''`);
+  await evaluate(`document.querySelector('[aria-label^="移除授权目录"]')?.click()`);
+  dialogDecision = true;
+  await sleep(300);
+  const removed = await evaluate(`document.body.innerText.includes('尚未授权目录')`);
+  checks.push({ name: '授权目录管理与移除', passed: manage.result.value.includes('poc-fixtures') && removed.result.value, details: { manage: manage.result.value, removed: removed.result.value } });
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+  clearInterval(interval);
+  ws.close();
+  process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
+}
 if (process.env.POC_DISMISS_NOTICE === '1') {
   const before = await evaluate(`document.querySelector('.notice.info')?.textContent||''`);
   await evaluate(`document.querySelector('[aria-label="关闭草稿恢复提示"]')?.click()`);
@@ -376,11 +405,16 @@ await evaluate(`document.querySelector('[aria-label="关闭对话框"]')?.click(
 await evaluate(`document.querySelector('[aria-label="打开设置"]')?.click()`);
 await sleep(200);
 checks.push({ name: '设置弹层', passed: Boolean(await evaluate(`Boolean(document.querySelector('.settings-section'))`).then((r) => r.result.value)), details: null });
-await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.click()`);
-const rootDisabled = await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.getAttribute('aria-checked') === 'false' && localStorage.getItem('fnos-editor-root-mode') === '0'`);
-await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.click()`);
-const rootEnabled = await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.getAttribute('aria-checked') === 'true' && localStorage.getItem('fnos-editor-root-mode') === '1'`);
-checks.push({ name: 'Root 开关与本地持久化', passed: rootDisabled.result.value && rootEnabled.result.value, details: { disabled: rootDisabled.result.value, enabled: rootEnabled.result.value } });
+if (process.env.POC_STORE_BUILD === '1') {
+  const rootHidden = await evaluate(`!document.querySelector('[aria-label="Root 兼容模式"]')`);
+  checks.push({ name: '非 Root 上架设置隐藏 Root 开关', passed: rootHidden.result.value, details: rootHidden.result.value });
+} else {
+  await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.click()`);
+  const rootDisabled = await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.getAttribute('aria-checked') === 'false' && localStorage.getItem('fnos-editor-root-mode') === '0'`);
+  await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.click()`);
+  const rootEnabled = await evaluate(`document.querySelector('[aria-label="Root 兼容模式"]')?.getAttribute('aria-checked') === 'true' && localStorage.getItem('fnos-editor-root-mode') === '1'`);
+  checks.push({ name: 'Root 开关与本地持久化', passed: rootDisabled.result.value && rootEnabled.result.value, details: { disabled: rootDisabled.result.value, enabled: rootEnabled.result.value } });
+}
 if (process.env.POC_UPDATE === '1') {
   await evaluate(`document.querySelector('[aria-label="关闭对话框"]')?.click()`);
   await evaluate(`document.querySelector('[aria-label="左下角检查更新"]')?.click()`);

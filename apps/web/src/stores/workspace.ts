@@ -122,7 +122,7 @@ function getInitialRootMode(): boolean {
   }
 }
 
-export type OverlayKind = 'quick-open' | 'commands' | 'settings' | 'updates' | 'new-file' | 'new-folder' | 'file-info' | 'conflict' | 'recovery' | null;
+export type OverlayKind = 'quick-open' | 'commands' | 'settings' | 'updates' | 'new-file' | 'new-folder' | 'file-info' | 'conflict' | 'recovery' | 'exit-confirm' | null;
 
 export type WorkspaceStatus =
   | 'bootstrapping'
@@ -227,6 +227,7 @@ interface WorkspaceActions {
   setOverlay: (overlay: OverlayKind) => void;
   setNewEntryTarget: (target: { rootId: string; directoryPath: string } | null) => void;
   selectRoot: (rootId: string) => Promise<void>;
+  removeRoot: (rootId: string) => Promise<boolean>;
   loadEntries: (rootId: string, path: string) => Promise<void>;
   openFile: (rootId: string, path: string) => Promise<void>;
   closeTab: (tabId: string) => void;
@@ -565,6 +566,36 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
 
   selectRoot: async (rootId: string) => {
     await get().loadEntries(rootId, '');
+  },
+
+  removeRoot: async (rootId: string) => {
+    const rootTabs = get().tabs.filter((tab) => tab.session.rootId === rootId);
+    if (rootTabs.some(hasUnsavedChanges)) {
+      set({ error: '该目录有未保存文件，请先保存后再移除授权' });
+      return false;
+    }
+    try {
+      await api.deleteRoot(rootId);
+      set((state) => {
+        const roots = state.roots.filter((root) => root.rootId !== rootId);
+        const tabs = state.tabs.filter((tab) => tab.session.rootId !== rootId);
+        const activeTabId = tabs.some((tab) => tab.session.fileSessionId === state.activeTabId) ? state.activeTabId : tabs[0]?.session.fileSessionId ?? null;
+        const currentRootId = state.currentRootId === rootId ? roots[0]?.rootId ?? null : state.currentRootId;
+        return {
+          roots,
+          tabs,
+          activeTabId,
+          currentRootId,
+          currentPath: state.currentRootId === rootId ? '' : state.currentPath,
+          entries: state.currentRootId === rootId ? [] : state.entries,
+          status: roots.length ? 'workspace-empty' : 'authorization-required',
+        };
+      });
+      return true;
+    } catch (err) {
+      set({ error: String(err) });
+      return false;
+    }
   },
 
   loadEntries: async (rootId: string, path: string) => {

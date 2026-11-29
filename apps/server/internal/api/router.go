@@ -153,6 +153,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /app/{appname}/api/v1/platform/capabilities", r.capabilities)
+	mux.HandleFunc("GET /app/{appname}/api/v1/session/status", r.sessionStatus)
 	mux.HandleFunc("GET /app/{appname}/api/v1/updates/check", r.checkUpdates)
 	mux.HandleFunc("GET /app/{appname}/api/v1/roots", r.listRoots)
 	mux.HandleFunc("POST /app/{appname}/api/v1/roots:resolve", r.resolveRoot)
@@ -241,6 +242,17 @@ func (r *Router) capabilities(w http.ResponseWriter, req *http.Request) {
 		"encodings":  []string{"UTF-8", "UTF-16LE", "UTF-16BE", "GB18030"},
 		"thresholds": map[string]int64{"editMax": 5 * 1024 * 1024, "safeModeMax": 20 * 1024 * 1024},
 		"features":   map[string]bool{"markdown": true, "history": false, "collaboration": false},
+	})
+}
+
+// sessionStatus is a lightweight authenticated keepalive. GatewayAuth supplies
+// the UID; no file permission or administrator check is needed.
+func (r *Router) sessionStatus(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	r.writeJSON(w, map[string]interface{}{
+		"authenticated": true,
+		"uid":           middleware.GetUID(req.Context()),
+		"checkedAt":     time.Now().UTC(),
 	})
 }
 
