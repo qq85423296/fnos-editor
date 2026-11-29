@@ -25,6 +25,10 @@ jobs:
               core.warning('No release payload; keeping the current metadata.');
               return;
             }
+            if (release.prerelease) {
+              core.warning('Prerelease package; keeping stable update metadata unchanged.');
+              return;
+            }
             const packages = {};
             for (const asset of release.assets || []) {
               const arch = /x86|amd64/i.test(asset.name) ? 'x86' : /arm|aarch64/i.test(asset.name) ? 'arm' : null;
