@@ -5,6 +5,7 @@ import { FileTypeIcon, Icon } from './Icon';
 import { pickAuthorizedDirectory, openFileManager } from '../fnos/bridge';
 import { MarkdownPreview } from './MarkdownPreview';
 import { FindReplacePanel } from './FindReplacePanel';
+import { Modal } from './Modal';
 import { GotoLinePanel } from './GotoLinePanel';
 
 export function EditorWorkspace() {
@@ -56,6 +57,7 @@ export function EditorWorkspace() {
   const [previewMode, setPreviewMode] = useState<'off' | 'preview' | 'split'>('off');
   const [findOpen, setFindOpen] = useState(false);
   const [gotoOpen, setGotoOpen] = useState(false);
+  const [closePrompt, setClosePrompt] = useState<{ ids: string[]; action: () => void } | null>(null);
   const [selectionInfo, setSelectionInfo] = useState<EditorSelectionInfo | null>(null);
   const [dismissedNotices, setDismissedNotices] = useState<Set<string>>(new Set());
   const dismissNotice = (tabId: string, key: string) => {
@@ -194,8 +196,24 @@ export function EditorWorkspace() {
       return;
     }
     const hasDirty = tabs.some((tab) => closableIds.includes(tab.session.fileSessionId) && hasUnsavedChanges(tab));
-    if (hasDirty && !window.confirm('有未保存的文件，确定关闭吗？未保存的修改将丢失。')) return;
+    if (hasDirty) {
+      setClosePrompt({ ids: closableIds, action });
+      return;
+    }
     action();
+    setTabMenu(null);
+  };
+  const saveAndClose = async () => {
+    if (!closePrompt) return;
+    for (const tab of tabs.filter((item) => closePrompt.ids.includes(item.session.fileSessionId) && hasUnsavedChanges(item))) {
+      await saveTab(tab.session.fileSessionId);
+    }
+    if (useWorkspace.getState().tabs.some(hasUnsavedChanges)) {
+      setError('部分文件保存失败，请处理后再关闭');
+      return;
+    }
+    closePrompt.action();
+    setClosePrompt(null);
     setTabMenu(null);
   };
 
@@ -221,6 +239,7 @@ export function EditorWorkspace() {
   };
 
   const menuTab = tabMenu ? tabs.find((tab) => tab.session.fileSessionId === tabMenu.tabId) : undefined;
+  const closePromptCount = closePrompt ? tabs.filter((tab) => closePrompt.ids.includes(tab.session.fileSessionId) && hasUnsavedChanges(tab)).length : 0;
 
   const focusTab = (tabId: string) => {
     setActiveTab(tabId);
@@ -411,6 +430,9 @@ export function EditorWorkspace() {
           <span><kbd>Ctrl</kbd><kbd>S</kbd> 保存文件</span>
         </div>
       </section>}
+      {closePrompt && <Modal title="关闭文件" subtitle={`${closePromptCount} 个文件有未保存修改`} onClose={() => setClosePrompt(null)} size="small" footer={<><button className="button secondary" onClick={() => setClosePrompt(null)}>取消</button><button className="button secondary" onClick={() => { closePrompt.action(); setClosePrompt(null); setTabMenu(null); }}>保留草稿并关闭</button><button className="button primary" onClick={() => void saveAndClose()}>保存并关闭</button></>}>
+        <p className="exit-confirm-copy">未保存的内容会保留在草稿和最近关闭历史中，不会因为关闭标签被直接删除。</p>
+      </Modal>}
       {tabMenu && menuTab && <div className="context-menu-layer" onMouseDown={() => setTabMenu(null)}>
         <div className="context-menu tab-context-menu" style={{ left: Math.min(tabMenu.x, window.innerWidth - 210), top: Math.min(tabMenu.y, window.innerHeight - 300) }} onMouseDown={(event) => event.stopPropagation()}>
           <button onClick={() => { togglePinTab(menuTab.session.fileSessionId); setTabMenu(null); }}><Icon name="pin" size={14} />{menuTab.pinned ? '取消固定' : '固定文件'}</button>
