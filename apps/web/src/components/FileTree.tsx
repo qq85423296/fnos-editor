@@ -498,7 +498,6 @@ export function FileTree() {
       </nav>
       <div className="sidebar-footer">
         <button onClick={() => setManageRootsOpen(true)}><Icon name="shield" size={15} /><span>管理授权目录</span><Icon name="chevron" size={13} /></button>
-        <p>仅能访问你明确授权的位置</p>
         <div className="sidebar-update-links">
           <button onClick={() => setOverlay('updates')} aria-label="左下角检查更新" title="检查 GitHub 更新"><Icon name="download" size={13} /><span>检查更新</span></button>
           <a href="https://github.com/qq85423296/fnos-editor" target="_blank" rel="noreferrer" aria-label="打开 GitHub 仓库" title="https://github.com/qq85423296/fnos-editor"><Icon name="external" size={13} /><span>GitHub</span></a>
