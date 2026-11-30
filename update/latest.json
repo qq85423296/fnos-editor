@@ -1,8 +1,9 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.17",
+  "version": "0.13.18",
   "releasedAt": "2026-11-28",
   "notes": [
+    "新打开的文件 Tab 自动激活并滚动到可见区域",
     "移除左下角无用说明，仅保留更新、GitHub 和版本号",
     "多文件关闭标签改为应用内确认，保留草稿并关闭",
     "手机 WebView 以 fnOS 网关 UID 鉴权，不再被转发 Origin 误拦截",

@@ -80,6 +80,14 @@ export function EditorWorkspace() {
     setGotoOpen(false);
   }, [activeTab?.session.fileSessionId]);
 
+  useEffect(() => {
+    if (!activeTabId) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`tab-${activeTabId}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeTabId, tabs.length]);
+
   const adapter = useEditorAdapter(containerRef, {
     fileKey: activeTab?.session.fileSessionId ?? '',
     fileName: activeTab?.session.meta.name ?? '',
