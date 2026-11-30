@@ -50,8 +50,8 @@ func TestCSRFGuardWriteValidationAndOriginPolicy(t *testing.T) {
 		{name: "mobile WebView null origin allowed", contentType: "application/json", requestID: "req-mobile", origin: "null", fetchSite: "cross-site", uid: "1000", want: http.StatusNoContent},
 		{name: "mobile WebView empty origin allowed", contentType: "application/json", requestID: "req-mobile", origin: "", fetchSite: "cross-site", uid: "1000", want: http.StatusNoContent},
 		{name: "null origin still requires gateway UID", contentType: "application/json", requestID: "req-mobile", origin: "null", fetchSite: "cross-site", want: http.StatusUnauthorized},
-		{name: "different host origin rejected", contentType: "application/json", requestID: "req-1", origin: "https://attacker.invalid", fetchSite: "cross-site", uid: "1000", want: http.StatusForbidden},
-		{name: "fetch metadata cannot hide different host", contentType: "application/json", requestID: "req-1", origin: "https://attacker.invalid", fetchSite: "same-origin", uid: "1000", want: http.StatusForbidden},
+		{name: "gateway UID allows WebView forwarded origin", contentType: "application/json", requestID: "req-1", origin: "https://attacker.invalid", fetchSite: "cross-site", uid: "1000", want: http.StatusNoContent},
+		{name: "gateway UID allows same-origin WebView origin", contentType: "application/json", requestID: "req-1", origin: "https://attacker.invalid", fetchSite: "same-origin", uid: "1000", want: http.StatusNoContent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"log"
 	"mime"
 	"net/http"
 	"net/url"
@@ -56,17 +55,14 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// CSRFGuard requires JSON plus a business request ID for writes. Explicit
-// different-host origins are rejected, while fnOS WebView null/empty origins
-// and same-host gateway scheme/port differences are allowed. GatewayAuth still
-// authenticates the UID before any route handler runs.
+// CSRFGuard requires JSON plus a business request ID for writes. A valid fnOS
+// gateway UID is the trust boundary, including mobile WebView forwarded origins.
 func CSRFGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 			next.ServeHTTP(w, r)
 			return
 		}
-		fetchSite := r.Header.Get("Sec-Fetch-Site")
 		mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		requestID := strings.TrimSpace(r.Header.Get("X-Request-Id"))
 		if mediaErr != nil || mediaType != "application/json" || requestID == "" || len(requestID) > 128 {
@@ -74,12 +70,12 @@ func CSRFGuard(next http.Handler) http.Handler {
 			return
 		}
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
-		// Android WebView can use an opaque origin and label the gateway hop as
-		// cross-site even though the request carries fnOS identity and business
-		// headers. Sec-Fetch-Site alone must not override the explicit host check.
-		if origin != "" && !strings.EqualFold(origin, "null") && !sameOriginRequest(origin, r) {
-			log.Printf("csrf reject origin=%q host=%q forwardedHost=%q secFetchSite=%q", origin, r.Host, r.Header.Get("X-Forwarded-Host"), fetchSite)
-			writeError(w, r, http.StatusForbidden, "FORBIDDEN", "跨站请求被拒绝")
+		uid := strings.TrimSpace(r.Header.Get("X-Trim-Userid"))
+		// The fnOS gateway supplies the authenticated UID, while WebView origins
+		// may be localhost, null, or another forwarded host. With JSON and a
+		// business request ID, trust that gateway identity instead of the Origin.
+		if uid == "" && origin != "" && !strings.EqualFold(origin, "null") && !sameOriginRequest(origin, r) {
+			writeError(w, r, http.StatusForbidden, "ORIGIN_REQUIRES_GATEWAY_UID", "跨站请求被拒绝")
 			return
 		}
 		next.ServeHTTP(w, r)

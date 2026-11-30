@@ -670,8 +670,10 @@ func TestIntegrationStaticUIAndCSRF(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("cross-origin write should return 403, got %d", resp.StatusCode)
+	// The gateway UID allows the WebView origin through CSRF; the unauthorized
+	// path is then rejected by the normal authorization layer instead.
+	if resp.StatusCode != http.StatusPreconditionFailed {
+		t.Fatalf("cross-origin request should reach authorization, got %d", resp.StatusCode)
 	}
 
 	// A reverse proxy may rewrite Host. The browser's same-origin proof must
