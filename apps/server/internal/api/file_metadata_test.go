@@ -56,6 +56,32 @@ func TestInheritParentMetadataRequestsArbitraryParentOwnerWithoutPrivilege(t *te
 	}
 }
 
+func TestInheritParentMetadataNonRootSkipsOwnershipChange(t *testing.T) {
+	t.Setenv("FNOS_EDITOR_STORE", "1")
+	dir := t.TempDir()
+	parent := filepath.Join(dir, "parent")
+	if err := os.Mkdir(parent, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(parent, "child.txt")
+	if err := os.WriteFile(target, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parentInfo, err := os.Stat(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalChown := chownFile
+	t.Cleanup(func() { chownFile = originalChown })
+	chownFile = func(path string, uid, gid int) error {
+		t.Fatal("non-root mode must not chown newly created files")
+		return nil
+	}
+	if err := inheritParentMetadata(target, parentInfo); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateFileExclusiveRefusesExistingFileAndSymlink(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"existing.txt", "link.txt"} {

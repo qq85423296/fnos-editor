@@ -69,9 +69,11 @@ func createDirectoryInherited(targetPath string) (err error) {
 }
 
 func inheritParentMetadata(targetPath string, parentInfo os.FileInfo) error {
-	if stat, ok := parentInfo.Sys().(*syscall.Stat_t); ok {
-		if err := chownFile(targetPath, int(stat.Uid), int(stat.Gid)); err != nil {
-			return fmt.Errorf("inherit parent ownership: %w", err)
+	if os.Getenv("FNOS_EDITOR_STORE") != "1" {
+		if stat, ok := parentInfo.Sys().(*syscall.Stat_t); ok {
+			if err := chownFile(targetPath, int(stat.Uid), int(stat.Gid)); err != nil {
+				return fmt.Errorf("inherit parent ownership: %w", err)
+			}
 		}
 	}
 	if err := os.Chmod(targetPath, parentInfo.Mode().Perm()); err != nil {

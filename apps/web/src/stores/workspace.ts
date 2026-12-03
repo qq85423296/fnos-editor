@@ -545,9 +545,31 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
   },
 
   openAbsolutePath: async (path: string) => {
+    // Reuse an already authorized root before asking the gateway or host again.
+    // This also makes direct browser links work after a host session was granted.
+    const existing = get().roots
+      .filter((item) => item.kind === 'single-file' ? item.displayPath === path : path === item.displayPath || path.startsWith(`${item.displayPath}/`))
+      .sort((a, b) => b.displayPath.length - a.displayPath.length)[0];
+    if (existing) {
+      if (existing.kind === 'single-file') {
+        await get().openFile(existing.rootId, '');
+        return;
+      }
+      await get().selectRoot(existing.rootId);
+      const relative = path === existing.displayPath ? '' : path.slice(existing.displayPath.length + 1);
+      if (relative) await get().openFile(existing.rootId, relative);
+      return;
+    }
     let root = await get().resolveRoot(path, 'file-association');
     if (!root && get().status === 'authorization-required') {
-      await authorizeFile(path);
+      try {
+        await authorizeFile(path);
+      } catch {
+        // Standalone browsers cannot invoke the host authorization bridge.
+        // Keep the authorization UI usable instead of failing the whole app.
+        set({ status: 'authorization-required', error: '请先在 fnOS 应用内授权该文件或目录' });
+        return;
+      }
       root = await get().resolveRoot(path, 'authorization-callback');
     }
     if (!root) return;

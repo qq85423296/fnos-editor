@@ -13,7 +13,9 @@
 | 前端分包 | 通过 | CodeMirror 核心约 407.90 kB，首屏业务包约 89 kB，语言包按需加载 |
 | 在线更新检测 | 通过 | GitHub API raw 响应实测成功；后端 semver、HTTPS、超时、大小限制、错误响应；前端更新说明和日志入口；自动安装明确禁用 |
 | GitHub 开源与 CI | 通过 | `https://github.com/qq85423296/fnos-editor`；公开材料检查、Go 测试／vet、前端构建全部通过 |
-| 正式签名 FPK | 已生成并核验 | 注册包名 com.qq85423296.fnos-editor；x86 5,716,940 bytes；ARM 5,409,860 bytes；包含签名、checksums、developer.crt |
+| 正式签名 FPK | 已生成并核验 | 注册包名 com.qq85423296.fnos-editor；x86 5,717,380 bytes；ARM 5,410,174 bytes；包含签名、checksums、developer.crt |
+| 真实上架截图 | 已采集 | 桌面编辑和 Markdown 分屏均为 1920×1080；手机 390×844；平板 1024×1366；PNG 均小于 5MB |
+| 非 Root 文件创建 | 通过 | 跳过 chown，新增回归测试；Go 全量测试与 vet 通过 |
 | 签名设备安装 | 待重新登录 | CLI 返回 invalid refresh token，未将构建成功写成设备安装通过 |
 | FPK | 已生成 | 上架版 0.13.18；x86 5,716,940 bytes；ARM 5,409,860 bytes；非 Root 正式签名包 |
 | 新 Tab 自动定位 | 通过 | 新文件自动激活并滚动到顶部 Tab 可见区域，多文件回归通过 |

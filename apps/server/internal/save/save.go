@@ -136,9 +136,11 @@ func saveAtomicRename(targetPath string, content []byte, originalRev string, bef
 	if err := os.Chmod(tmpPath, origStat.Mode().Perm()); err != nil {
 		return nil, true, fmt.Errorf("preserve mode: %w", err)
 	}
-	if stat, ok := origStat.Sys().(*syscall.Stat_t); ok {
-		if err := os.Chown(tmpPath, int(stat.Uid), int(stat.Gid)); err != nil {
-			return nil, true, fmt.Errorf("preserve ownership: %w", err)
+	if os.Getenv("FNOS_EDITOR_STORE") != "1" {
+		if stat, ok := origStat.Sys().(*syscall.Stat_t); ok {
+			if err := os.Chown(tmpPath, int(stat.Uid), int(stat.Gid)); err != nil {
+				return nil, true, fmt.Errorf("preserve ownership: %w", err)
+			}
 		}
 	}
 
