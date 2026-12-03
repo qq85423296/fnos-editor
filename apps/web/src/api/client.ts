@@ -13,7 +13,7 @@ import type {
   SaveRequest,
 } from '../types';
 
-const APP_NAME = 'fnos-editor';
+const APP_NAME = import.meta.env.VITE_FNOS_EDITOR_APPNAME || 'fnos-editor';
 const BASE = `/app/${APP_NAME}/api/v1`;
 
 function generateRequestId(): string {

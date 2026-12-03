@@ -107,7 +107,7 @@ POC_PERSISTENCE=1 node scripts/production-ui-mock.mjs
 
 ## 上架合规构建
 
-上架版本不使用 Root 进程，应用名称为“文档编辑器”，并隐藏 Root 兼容开关：
+上架版本不使用 Root 进程，应用名称为“文档编辑器”，默认注册包名为 `com.qq85423296.fnos-editor`，并隐藏 Root 兼容开关：
 
 ```bash
 bash scripts/build-store-fpk.sh

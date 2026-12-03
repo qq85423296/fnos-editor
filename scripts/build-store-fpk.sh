@@ -5,6 +5,7 @@ set -euo pipefail
 # separate artifact and is not modified by this script.
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/build/store"
+STORE_APPNAME="${STORE_APPNAME:-com.qq85423296.fnos-editor}"
 FNPACK="${FNPACK:-$ROOT_DIR/.cache/bin/fnpack}"
 
 export PATH="$ROOT_DIR/.cache/go/go/bin:$PATH"
@@ -36,7 +37,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "$BUILD_DIR/a
 
 echo "=== Building non-root frontend ==="
 cd "$ROOT_DIR/apps/web"
-VITE_FNOS_EDITOR_STORE=1 npm run build
+VITE_FNOS_EDITOR_STORE=1 VITE_FNOS_EDITOR_APPNAME="$STORE_APPNAME" npm run build
 cp -r dist "$BUILD_DIR/x86/ui"
 cp -r dist "$BUILD_DIR/arm/ui"
 
@@ -55,7 +56,13 @@ for arch in x86 arm; do
   cp -r "$BUILD_DIR/$arch/ui" "$PKG_DIR/app/ui/dist"
 
   sed -i 's/"run-as": "root"/"run-as": "package"/' "$PKG_DIR/config/privilege"
+  sed -i "s/^appname=.*/appname=$STORE_APPNAME/" "$PKG_DIR/manifest"
+  sed -i "s/^desktop_applaunchname=.*/desktop_applaunchname=$STORE_APPNAME.main/" "$PKG_DIR/manifest"
+  sed -i "s/\"fnos-editor\.main\"/\"$STORE_APPNAME.main\"/" "$PKG_DIR/app/ui/config"
+  sed -i "s#/app/fnos-editor#/app/$STORE_APPNAME#g" "$PKG_DIR/app/ui/config"
+  sed -i 's/"title": "飞牛编辑器"/"title": "文档编辑器"/' "$PKG_DIR/app/ui/config"
   sed -i '/^BINARY=/a export FNOS_EDITOR_STORE=1' "$PKG_DIR/cmd/main"
+  sed -i "/^BINARY=/a export TRIM_APPNAME=$STORE_APPNAME" "$PKG_DIR/cmd/main"
   if [ "$arch" = arm ]; then
     sed -i 's/^platform=x86$/platform=arm/' "$PKG_DIR/manifest"
   fi
@@ -70,6 +77,11 @@ for arch in x86 arm; do
     echo "Building unsigned non-root review package (fnpack --nosign)."
     "$FNPACK" build -d "$PKG_DIR" --nosign
   fi
+  if [ ! -f "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" ]; then
+    echo "fnpack did not produce the $arch package" >&2
+    exit 1
+  fi
+  mv "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" "$BUILD_DIR/$arch/fnos-editor.fpk"
   popd >/dev/null
 done
 

@@ -46,5 +46,8 @@ fnpack build --key /path/to/developer.key --cert /path/to/developer.crt
 
 - 非 Root 测试包可以构建和安装，但不是正式上架包。
 - CSR 已按官方命令生成并通过自签名校验；私钥保留在本机独立目录。
-- 仍需在开发者中心上传 CSR、下载签发证书，再生成正式签名 FPK。
-- 注册包名与 manifest `appname` 必须在最终签名前统一，不能仅修改显示名称。
+- 官方签发证书已下载，并验证与 CSR 对应私钥匹配；有效期为 2026-12-03 至 2027-12-03。
+- 证书已导入当前用户的 fnpack 全局配置，可用于该开发者账号下的其他应用，不是永久有效，也不能脱离私钥使用。
+- 上架构建默认注册包名为 `com.qq85423296.fnos-editor`，同时统一 manifest、入口 ID、网关前缀和前端 API 路径；现有 `fnos-editor` 本地测试应用不受影响。
+- 正式签名包包含 `META-INF/signature.json`、`META-INF/checksums.json` 和 `META-INF/developer.crt`，证书指纹与签发证书一致。
+- 设备签名安装验证当前被 CLI `invalid refresh token` 阻断，需重新登录后再执行，不把签名构建等同于设备安装通过。
