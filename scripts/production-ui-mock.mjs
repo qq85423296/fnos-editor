@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const dist = path.resolve('apps/web/dist');
+const gatewayAppName = process.env.POC_GATEWAY_APPNAME || 'fnos-editor';
+const gatewayPrefix = `/app/${gatewayAppName}`;
 const checks = [];
 let dialogDecision = true;
 let draftCalls = 0;
@@ -74,7 +76,7 @@ const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
   if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.18', latest: { version: '0.13.18', releasedAt: '2026-11-28', notes: ['新增 GitHub 在线版本检测与更新日志入口'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.19', latest: { version: '0.13.19', releasedAt: '2026-12-04', notes: ['修复统一网关与图标 URL 中的点号'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
@@ -164,7 +166,7 @@ const interval = setInterval(async () => {
       const url = new URL(request.request.url);
       let body;
       let type = 'application/json';
-      if (url.pathname.startsWith('/app/fnos-editor/api/v1/')) {
+      if (url.pathname.startsWith(`${gatewayPrefix}/api/v1/`)) {
         const result = api(url.pathname + url.search, request.request.method, request.request.postData);
         if (result.__networkError) {
           await send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
@@ -172,11 +174,11 @@ const interval = setInterval(async () => {
         }
         body = JSON.stringify(result.__body ?? { data: result });
         var responseStatus = result.__status || 200;
-      } else if (url.pathname === '/app/fnos-editor/' || url.pathname === '/app/fnos-editor') {
+      } else if (url.pathname === `${gatewayPrefix}/` || url.pathname === gatewayPrefix) {
         body = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
         type = 'text/html';
-      } else if (url.pathname.startsWith('/app/fnos-editor/assets/')) {
-        const file = path.join(dist, url.pathname.slice('/app/fnos-editor/'.length));
+      } else if (url.pathname.startsWith(`${gatewayPrefix}/assets/`)) {
+        const file = path.join(dist, url.pathname.slice(`${gatewayPrefix}/`.length));
         body = fs.readFileSync(file);
         type = contentType(file);
       } else {
@@ -193,7 +195,7 @@ const interval = setInterval(async () => {
   }
 }, 10);
 
-await send('Page.navigate', { url: `http://${host}:5666/app/fnos-editor/?path=${encodeURIComponent(targetPath)}` });
+await send('Page.navigate', { url: `http://${host}:5666${gatewayPrefix}/?path=${encodeURIComponent(targetPath)}` });
 await sleep(2500);
 const initial = await evaluate(`({editor:document.querySelector('.cm-content')?.textContent||'',title:document.querySelector('.inline-tab.active .inline-tab-main')?.textContent||document.querySelector('.current-file')?.textContent||'',body:document.body.innerText})`);
 if (process.env.POC_AUTH_EXPIRED === '1') {
@@ -392,6 +394,8 @@ const tabMenu = await evaluate(`document.querySelector('.tab-context-menu')?.tex
 checks.push({ name: '文件 Tab 右键菜单', passed: ['关闭当前','关闭左侧','关闭右侧','关闭全部','复制完整路径'].every((text)=>tabMenu.result.value.includes(text)), details: tabMenu.result.value });
 await evaluate(`[...document.querySelectorAll('.tab-context-menu button')].find(b=>b.textContent==='关闭左侧')?.click()`);
 await sleep(200);
+await evaluate(`[...document.querySelectorAll('.modal-footer button')].find(b=>b.textContent==='保留草稿并关闭')?.click()`);
+await sleep(200);
 const afterLeft = await evaluate(`document.querySelectorAll('.inline-tab').length`);
 checks.push({ name: '关闭左侧 Tab', passed: afterLeft.result.value === 1, details: afterLeft.result.value });
 await evaluate(`[...document.querySelectorAll('.tree-file-name')].find(e=>e.textContent===${JSON.stringify(fileName)})?.click()`);
@@ -399,6 +403,8 @@ await sleep(400);
 await evaluate(`document.querySelector('.inline-tab.active')?.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:300,clientY:100}))`);
 await sleep(100);
 await evaluate(`[...document.querySelectorAll('.tab-context-menu button')].find(b=>b.textContent==='关闭全部')?.click()`);
+await sleep(200);
+await evaluate(`[...document.querySelectorAll('.modal-footer button')].find(b=>b.textContent==='保留草稿并关闭')?.click()`);
 await sleep(200);
 const afterAll = await evaluate(`document.querySelectorAll('.inline-tab').length`);
 checks.push({ name: '关闭全部 Tab', passed: afterAll.result.value === 0, details: afterAll.result.value });

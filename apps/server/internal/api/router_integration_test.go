@@ -644,6 +644,38 @@ func TestIntegrationRecoveryCenter(t *testing.T) {
 	}
 }
 
+func TestIntegrationStaticUIAndIconsUseGatewayName(t *testing.T) {
+	server, _, cfg := newIntegrationServerWithConfig(t)
+	cfg.AppName = "com.example.fnos-editor"
+	cfg.GatewayName = "com-example-fnos-editor"
+	iconDir := filepath.Join(cfg.WebUIDir(), "ui", "images")
+	if err := os.MkdirAll(iconDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	icon := []byte("synthetic-png-icon")
+	if err := os.WriteFile(filepath.Join(iconDir, "icon_64.png"), icon, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, route := range []string{"/app/com-example-fnos-editor/", "/app/com-example-fnos-editor/ui/images/icon_64.png"} {
+		req, _ := http.NewRequest(http.MethodGet, server.URL+route, nil)
+		req.Header.Set("X-Trim-Userid", "1000")
+		resp, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body bytes.Buffer
+		_, _ = body.ReadFrom(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("gateway static resource failed: %s: %d %q", route, resp.StatusCode, body.String())
+		}
+		if strings.HasSuffix(route, ".png") && !bytes.Equal(body.Bytes(), icon) {
+			t.Fatalf("gateway returned the wrong icon: %q", body.Bytes())
+		}
+	}
+}
+
 func TestIntegrationStaticUIAndCSRF(t *testing.T) {
 	server, authorized, _ := newIntegrationServer(t)
 	req, _ := http.NewRequest(http.MethodGet, server.URL+"/app/fnos-editor/", nil)

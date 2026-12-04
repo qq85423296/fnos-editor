@@ -206,7 +206,7 @@ func (r *Router) writeError(w http.ResponseWriter, req *http.Request, status int
 // --- Static frontend ---
 
 func (r *Router) serveUI(w http.ResponseWriter, req *http.Request) {
-	prefix := "/app/" + r.cfg.AppName + "/"
+	prefix := r.cfg.GatewayPrefix() + "/"
 	relative := strings.TrimPrefix(req.URL.Path, prefix)
 	clean := path.Clean("/" + relative)
 	if strings.Contains(clean, "..") {

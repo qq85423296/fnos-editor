@@ -5,20 +5,22 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
-	AppName    string
-	SocketPath string
-	PkgEtc     string
-	PkgVar     string
-	PkgTmp     string
-	APIToken   string
-	APISocket  string
-	UID        int
-	IsAdmin    bool
-	Version    string
-	StoreMode  bool
+	AppName     string
+	GatewayName string
+	SocketPath  string
+	PkgEtc      string
+	PkgVar      string
+	PkgTmp      string
+	APIToken    string
+	APISocket   string
+	UID         int
+	IsAdmin     bool
+	Version     string
+	StoreMode   bool
 }
 
 func Load() *Config {
@@ -26,18 +28,23 @@ func Load() *Config {
 	isAdmin := envOr("TRIM_IS_ADMIN", "false") == "true"
 	appName := envOr("TRIM_APPNAME", "fnos-editor")
 	return &Config{
-		AppName:    appName,
-		SocketPath: envOr("TRIM_SOCKET_PATH", fmt.Sprintf("/var/apps/%s/target/app.sock", appName)),
-		PkgEtc:     envOr("TRIM_PKGETC", "/var/apps/"+appName+"/etc"),
-		PkgVar:     envOr("TRIM_PKGVAR", "/var/apps/"+appName+"/var"),
-		PkgTmp:     envOr("TRIM_PKGTMP", "/var/apps/"+appName+"/tmp"),
-		APIToken:   os.Getenv("TRIM_API_TOKEN"),
-		APISocket:  envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
-		UID:        uid,
-		IsAdmin:    isAdmin,
-		Version:    "0.13.18",
-		StoreMode:  os.Getenv("FNOS_EDITOR_STORE") == "1",
+		AppName:     appName,
+		GatewayName: envOr("FNOS_EDITOR_GATEWAY_APPNAME", strings.ReplaceAll(appName, ".", "-")),
+		SocketPath:  envOr("TRIM_SOCKET_PATH", fmt.Sprintf("/var/apps/%s/target/app.sock", appName)),
+		PkgEtc:      envOr("TRIM_PKGETC", "/var/apps/"+appName+"/etc"),
+		PkgVar:      envOr("TRIM_PKGVAR", "/var/apps/"+appName+"/var"),
+		PkgTmp:      envOr("TRIM_PKGTMP", "/var/apps/"+appName+"/tmp"),
+		APIToken:    os.Getenv("TRIM_API_TOKEN"),
+		APISocket:   envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
+		UID:         uid,
+		IsAdmin:     isAdmin,
+		Version:     "0.13.19",
+		StoreMode:   os.Getenv("FNOS_EDITOR_STORE") == "1",
 	}
+}
+
+func (c *Config) GatewayPrefix() string {
+	return "/app/" + c.GatewayName
 }
 
 func (c *Config) DraftDir() string {

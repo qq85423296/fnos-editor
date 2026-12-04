@@ -14,7 +14,8 @@ import type {
 } from '../types';
 
 const APP_NAME = import.meta.env.VITE_FNOS_EDITOR_APPNAME || 'fnos-editor';
-const BASE = `/app/${APP_NAME}/api/v1`;
+const GATEWAY_APP_NAME = import.meta.env.VITE_FNOS_EDITOR_GATEWAY_APPNAME || APP_NAME.replaceAll('.', '-');
+const BASE = `/app/${GATEWAY_APP_NAME}/api/v1`;
 
 function generateRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

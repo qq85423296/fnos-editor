@@ -24,7 +24,7 @@ func (r *Router) writeSaveFailure(w http.ResponseWriter, req *http.Request, err 
 			"backupPath":   operationErr.Operation.BackupPath,
 			"originalHash": operationErr.Operation.OriginalHash,
 			"newHash":      operationErr.Operation.NewHash,
-			"recoveryUrl":  "/app/" + r.cfg.AppName + "/api/v1/recoveries/" + operationErr.Operation.OperationID + "/restore",
+			"recoveryUrl":  r.cfg.GatewayPrefix() + "/api/v1/recoveries/" + operationErr.Operation.OperationID + "/restore",
 		})
 		return
 	}

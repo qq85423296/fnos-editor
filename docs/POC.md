@@ -1,11 +1,11 @@
 # fnOS 阶段 0 真机 PoC 操作单
 
 日期：2026-11-25  
-状态：0.13.18 正式签名 x86／ARM 包已生成，注册包名 `com.qq85423296.fnos-editor`。已整理 13 张真实商店截图：桌面 4 张、手机 5 张、平板 4 张，全部符合平台尺寸和大小要求。
+状态：0.13.19 审核修复签名 x86／ARM 包已生成。注册包名保持 `com.qq85423296.fnos-editor`，公开网关和图标 URL 统一为 `/app/com-qq85423296-fnos-editor`；最终 FPK 静态验收及 x86 本地 Socket 请求通过，设备安装与 ARM 实机待验证。13 张真实商店截图已整理。
 
 ## 上架与更新申请
 
-正式上架或版本更新通过[飞牛应用上架／更新申请表](https://trim-nas.feishu.cn/share/base/form/shrcn9ewk59TfoFWVAPMPy6aWSc)提交，由技术定期审核。提交前必须完成真机验证、签名和发布检查，未签名调试包不得直接申请上架。
+正式上架或版本更新通过[飞牛开发者中心](https://developer.fnnas.com/console)上传最终签名 FPK，并按[官方上架流程](https://developer.fnnas.com/docs/quick-started/publish-application/)完成解析、审核和发布。提交前必须完成真机验证、签名和发布检查，未签名调试包不得直接申请上架；审核通过后仍需单独执行发布上线。
 
 ## 1. 前置条件
 

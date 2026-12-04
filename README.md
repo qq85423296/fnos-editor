@@ -107,7 +107,9 @@ POC_PERSISTENCE=1 node scripts/production-ui-mock.mjs
 
 ## 上架合规构建
 
-上架版本不使用 Root 进程，应用名称为“文档编辑器”，默认注册包名为 `com.qq85423296.fnos-editor`，并隐藏 Root 兼容开关：
+上架版本不使用 Root 进程，应用名称为“文档编辑器”，默认注册包名为 `com.qq85423296.fnos-editor`，并隐藏 Root 兼容开关。注册包名和入口 ID 保留点号；公开网关、前端 API 与图标 URL 使用独立的无点标识 `com-qq85423296-fnos-editor`。
+
+本地非 Root 调试构建（`--nosign`，不得上架）：
 
 ```bash
 bash scripts/build-store-fpk.sh
@@ -118,7 +120,18 @@ bash scripts/build-store-fpk.sh
 ```text
 build/store/x86/fnos-editor.fpk
 build/store/arm/fnos-editor.fpk
+build/store/SHA256SUMS
 ```
+
+正式签名上架构建：
+
+```bash
+FNOS_EDITOR_KEY=/secure/developer.key \
+FNOS_EDITOR_CERT=/secure/developer.crt \
+bash scripts/build-signed-store.sh
+```
+
+每次构建都会运行 `scripts/verify-store-fpk.py`，直接检查最终 FPK 的架构、权限、入口、无点路由、图标静态资源、checksums 和签名元数据。调试构建必须显式允许无签名，不能仅凭脚本执行成功就作为正式包提交。
 
 `run-as=package`、UID ACL、授权根、路径身份和保存安全仍保留。Root 调试包是另一套构建产物，不与上架包混用。
 

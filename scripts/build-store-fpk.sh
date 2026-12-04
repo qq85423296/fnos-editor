@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/build/store"
 STORE_APPNAME="${STORE_APPNAME:-com.qq85423296.fnos-editor}"
+STORE_GATEWAY_APPNAME="${STORE_GATEWAY_APPNAME:-${STORE_APPNAME//./-}}"
 FNPACK="${FNPACK:-$ROOT_DIR/.cache/bin/fnpack}"
 
 export PATH="$ROOT_DIR/.cache/go/go/bin:$PATH"
@@ -23,6 +24,14 @@ if [ "$BUILD_DIR" != "$ROOT_DIR/build/store" ]; then
   echo "Unexpected store build path: $BUILD_DIR" >&2
   exit 2
 fi
+if [[ ! "$STORE_APPNAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+  echo "Invalid store appname: $STORE_APPNAME" >&2
+  exit 2
+fi
+if [[ ! "$STORE_GATEWAY_APPNAME" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+  echo "Gateway appname must be one URL-safe segment without dots: $STORE_GATEWAY_APPNAME" >&2
+  exit 2
+fi
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/x86" "$BUILD_DIR/arm"
 
@@ -37,7 +46,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "$BUILD_DIR/a
 
 echo "=== Building non-root frontend ==="
 cd "$ROOT_DIR/apps/web"
-VITE_FNOS_EDITOR_STORE=1 VITE_FNOS_EDITOR_APPNAME="$STORE_APPNAME" npm run build
+VITE_FNOS_EDITOR_STORE=1 VITE_FNOS_EDITOR_APPNAME="$STORE_APPNAME" VITE_FNOS_EDITOR_GATEWAY_APPNAME="$STORE_GATEWAY_APPNAME" npm run build
 cp -r dist "$BUILD_DIR/x86/ui"
 cp -r dist "$BUILD_DIR/arm/ui"
 
@@ -54,14 +63,17 @@ for arch in x86 arm; do
   cp "$ROOT_DIR/packaging/fnos/ICON_256.PNG" "$PKG_DIR/"
   cp "$BUILD_DIR/$arch/fnos-editor-server" "$PKG_DIR/app/server"
   cp -r "$BUILD_DIR/$arch/ui" "$PKG_DIR/app/ui/dist"
+  mkdir -p "$PKG_DIR/app/ui/dist/ui"
+  cp -r "$PKG_DIR/app/ui/images" "$PKG_DIR/app/ui/dist/ui/"
 
   sed -i 's/"run-as": "root"/"run-as": "package"/' "$PKG_DIR/config/privilege"
   sed -i "s/^appname=.*/appname=$STORE_APPNAME/" "$PKG_DIR/manifest"
   sed -i "s/^desktop_applaunchname=.*/desktop_applaunchname=$STORE_APPNAME.main/" "$PKG_DIR/manifest"
   sed -i "s/\"fnos-editor\.main\"/\"$STORE_APPNAME.main\"/" "$PKG_DIR/app/ui/config"
-  sed -i "s#/app/fnos-editor#/app/$STORE_APPNAME#g" "$PKG_DIR/app/ui/config"
+  sed -i "s#/app/fnos-editor#/app/$STORE_GATEWAY_APPNAME#g" "$PKG_DIR/app/ui/config"
   sed -i 's/"title": "飞牛编辑器"/"title": "文档编辑器"/' "$PKG_DIR/app/ui/config"
   sed -i '/^BINARY=/a export FNOS_EDITOR_STORE=1' "$PKG_DIR/cmd/main"
+  sed -i "/^BINARY=/a export FNOS_EDITOR_GATEWAY_APPNAME=$STORE_GATEWAY_APPNAME" "$PKG_DIR/cmd/main"
   sed -i "/^BINARY=/a export TRIM_APPNAME=$STORE_APPNAME" "$PKG_DIR/cmd/main"
   if [ "$arch" = arm ]; then
     sed -i 's/^platform=x86$/platform=arm/' "$PKG_DIR/manifest"
@@ -74,7 +86,7 @@ for arch in x86 arm; do
     : "${FNOS_EDITOR_CERT:?Set FNOS_EDITOR_CERT when FNOS_EDITOR_SIGN=1}"
     "$FNPACK" build -d "$PKG_DIR" --key "$FNOS_EDITOR_KEY" --cert "$FNOS_EDITOR_CERT"
   else
-    echo "Building unsigned non-root review package (fnpack --nosign)."
+    echo "Building unsigned non-root local-test package (fnpack --nosign)."
     "$FNPACK" build -d "$PKG_DIR" --nosign
   fi
   if [ ! -f "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" ]; then
@@ -82,8 +94,24 @@ for arch in x86 arm; do
     exit 1
   fi
   mv "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" "$BUILD_DIR/$arch/fnos-editor.fpk"
+  verify_args=(
+    "$BUILD_DIR/$arch/fnos-editor.fpk"
+    --app-name "$STORE_APPNAME"
+    --gateway-name "$STORE_GATEWAY_APPNAME"
+    --arch "$arch"
+    --source-manifest "$ROOT_DIR/packaging/fnos/manifest"
+  )
+  if [ "${FNOS_EDITOR_SIGN:-0}" != 1 ]; then
+    verify_args+=(--allow-unsigned)
+  fi
+  python3 "$ROOT_DIR/scripts/verify-store-fpk.py" "${verify_args[@]}"
   popd >/dev/null
 done
+
+(
+  cd "$BUILD_DIR"
+  sha256sum x86/fnos-editor.fpk arm/fnos-editor.fpk > SHA256SUMS
+)
 
 echo "=== Store artifacts ==="
 find "$BUILD_DIR" -maxdepth 3 -type f -name '*.fpk' -printf '%p %s bytes\n'

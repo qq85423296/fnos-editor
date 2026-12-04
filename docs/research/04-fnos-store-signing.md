@@ -48,6 +48,8 @@ fnpack build --key /path/to/developer.key --cert /path/to/developer.crt
 - CSR 已按官方命令生成并通过自签名校验；私钥保留在本机独立目录。
 - 官方签发证书已下载，并验证与 CSR 对应私钥匹配；有效期为 2026-12-03 至 2027-12-03。
 - 证书已导入当前用户的 fnpack 全局配置，可用于该开发者账号下的其他应用，不是永久有效，也不能脱离私钥使用。
-- 上架构建默认注册包名为 `com.qq85423296.fnos-editor`，同时统一 manifest、入口 ID、网关前缀和前端 API 路径；现有 `fnos-editor` 本地测试应用不受影响。
+- 上架构建默认注册包名为 `com.qq85423296.fnos-editor`，入口 ID 保持 `com.qq85423296.fnos-editor.main`；现有 `fnos-editor` 本地测试应用不受影响。
+- 官方[统一网关规范](https://developer.fnnas.com/docs/core-concepts/gateway-registration/)要求公开路径使用简单、URL 安全名称并避免点号。根据 0.13.18 审核驳回意见，0.13.19 将 `gatewayPrefix`、入口 `url`、前端 API、后端静态资源和恢复链接统一为 `/app/com-qq85423296-fnos-editor`；不得全局替换入口 ID、文件扩展名、版本号或安装目录中的正常点号。
+- 包根及入口图标保留官方路径，另提供 `ui/dist/ui/images` 作为网关静态资源副本。`scripts/verify-store-fpk.py` 对最终 FPK 自动检查架构、权限、入口、图标、路径、敏感文件、checksums 和签名元数据。
 - 正式签名包包含 `META-INF/signature.json`、`META-INF/checksums.json` 和 `META-INF/developer.crt`，证书指纹与签发证书一致。
-- 设备签名安装验证当前被 CLI `invalid refresh token` 阻断，需重新登录后再执行，不把签名构建等同于设备安装通过。
+- 0.13.19 最终签名包已完成双架构静态验包；x86 包内后端经 Unix Socket 实测图标、首页、JS 和 API 均为 200。最终签名包的设备安装、真实桌面图标请求和 ARM 实机仍需有效设备登录后复核，不把构建或本地请求等同于设备安装通过。

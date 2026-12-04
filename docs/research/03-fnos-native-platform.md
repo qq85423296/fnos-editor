@@ -45,7 +45,7 @@ fnOS 官方将 Native 应用定义为**在飞牛 fnOS 上运行的进程**，可
 
 [统一网关](https://developer.fnnas.com/docs/core-concepts/gateway-registration/) 的工作方式：
 
-1. 入口声明 `gatewayPrefix=/app/<appname>` 和 `gatewaySocket=app.sock`；
+1. 入口声明 `gatewayPrefix=/app/<url-safe-appname>` 和 `gatewaySocket=app.sock`；公开路径避免点号，带点注册包名需使用独立的连字符网关标识；
 2. fnOS 校验 NAS 会话后，将请求转发至应用 Unix Socket；
 3. 网关提供 `X-Trim-Userid`、`X-Trim-Isadmin`、`X-Trim-Username`；
 4. HTTP 与 WebSocket 均留在声明的 prefix 下；
