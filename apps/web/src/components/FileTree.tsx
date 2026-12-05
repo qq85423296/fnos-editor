@@ -148,10 +148,11 @@ export function FileTree() {
 
   const authorize = async () => {
     try {
+      // Authorize exactly what the user selected. The host picker has already
+      // granted that directory; widening it to the user home root is both
+      // rejected by the host and a scope expansion.
       const selectedPath = await pickAuthorizedDirectory();
-      const rootPath = userHomeRoot(selectedPath);
-      if (rootPath !== selectedPath) await authorizeFile(rootPath);
-      await resolveRoot(rootPath, 'picker');
+      await resolveRoot(selectedPath, 'picker');
       // A fresh grant may change inherited permissions throughout the tree.
       // Never keep stale locked entries from before the host confirmation.
       invalidateTreeRequests();
@@ -635,11 +636,6 @@ function TreeBranch({ root, entry, level, filter, expanded, childrenMap, nextCur
     {isDirectory && isExpanded && treeErrors[key] && <div className="tree-error-actions" style={style}><span>加载失败</span>{treeErrors[key].includes('重新授权') && <button onClick={() => void onReauthorize(root)}>重新授权</button>}<button onClick={() => void onLoadMore(root.rootId, nodePath)}>重试</button></div>}
     {isDirectory && isExpanded && nextCursors[key] && <button className="tree-more" style={style} onClick={() => void onLoadMore(root.rootId, nodePath)}>继续加载…</button>}
   </>;
-}
-
-function userHomeRoot(path: string): string {
-  const match = path.match(/^\/vol\d+\/\d+(?=\/|$)/);
-  return match ? match[0] : path;
 }
 
 function getLanguage(filename: string): string {

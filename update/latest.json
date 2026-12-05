@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.21",
+  "version": "0.13.22",
   "releasedAt": "2026-12-06",
   "notes": [
     "目录授权改为系统授权核验，撤销后目录不再显示",

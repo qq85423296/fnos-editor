@@ -76,7 +76,7 @@ const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
   if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.21', latest: { version: '0.13.21', releasedAt: '2026-12-06', notes: ['目录授权改为系统授权核验，文件关联不再展开父目录'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.22', latest: { version: '0.13.22', releasedAt: '2026-12-06', notes: ['目录授权改为系统授权核验，文件关联不再展开父目录'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
