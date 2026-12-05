@@ -1,6 +1,32 @@
 # 商店审核修复记录
 
-更新：2026-12-05。本文区分审核要求、代码修复、自动测试和尚未完成的设备验证，不把提交审核写成已经通过。
+更新：2026-12-06。本文区分审核要求、代码修复、自动测试和尚未完成的设备验证，不把提交审核写成已经通过。
+
+## 0. 官方规范自查（2026-12-06，版本 0.13.21）
+
+对 0.13.20 完成了一轮按官方文档的独立审查与真机验证，修复以下问题：
+
+| 项 | 修复 | 真机证据 |
+|---|---|---|
+| 目录授权核验 | `roots:resolve` 上架模式对目录目标调用 `trim.file.getUserAccessibleFolders`，未授权返回 412 | 无系统授权时 resolve=412；授权后 200；移除授权后再 resolve=412 |
+| 文件关联范围 | 客户端 `source=file-association` 不再把单文件提升为父目录根 | resolve 返回 kind=single-file、absPath=该文件 |
+| 覆盖写权限 | `POST /files` 覆盖分支校验目标文件自身 `writable` | 集成测试：父目录可写、目标只读 → 403 READ_ONLY，内容不变 |
+| 授权撤销 | 删除授权根调用 `trim.file.delUserAccessibleFolder` | DELETE /roots 成功后系统授权被撤销 |
+| token 轮换 | `TRIM_API_TOKEN` 每次调用读环境变量 | 单元测试：同一进程内两次调用使用不同 token |
+| 路径转换契约 | `convertPath` 传 `language`、解析 `result[].semanticPath` | mock 断言请求与响应结构 |
+| 展示/操作路径分离 | `Root/FileSession` 暴露 `absPath`，前端授权与路径匹配全部改用 | mock 回归 35 项通过 |
+| 独立浏览器授权 | SDK `openAppAuth` + 同源 `callback.html` + state 校验 | 代码审查与类型检查；待真实独立浏览器手工复核 |
+| 启动失败提示 | `cmd/main` 写入 `TRIM_TEMP_LOGFILE` 并清理未就绪进程 | 脚本审查 |
+| manifest 更新说明 | 新增 `changelog` 字段 | 验包通过 |
+
+真机（局域网 fnOS 测试主机（x86），数据卷 3）完整流程 16/16 通过：卸载重装、`signatureTrusted: true`、网关图标 200 `image/png`、系统注册图标 200、卷外 `/ /etc /tmp` 全部 403 `PATH_OUTSIDE_VOLUME`、目录列表、打开、创建（应用用户 uid 958 属主）、保存、重开核对、草稿保存。截图：`artifacts/device-verify/app-0.13.21-device.png`。
+
+已知边界：
+
+- 单文件授权无法通过 API 查询，依赖选择器/文件关联结果加 ACL 校验（官方契约如此）；
+- `checkUserACL` 在真机上已会因应用未授权返回全 false，目录授权核验属于纵深防御；
+- inode 身份跨重启的局限性维持 0.13.20 记录的说明；
+- ARM 实机、真实移动 App 宿主与独立浏览器手工授权流仍待复核。
 
 ## 1. 0.13.18：图标 URL NOT FOUND
 

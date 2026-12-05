@@ -30,11 +30,12 @@ type Root struct {
 	Kind        string `json:"kind"` // directory, single-file
 	DisplayName string `json:"displayName"`
 	DisplayPath string `json:"displayPath"`
-	OpenPath    string `json:"openPath,omitempty"`
-	AbsPath     string `json:"-"`
-	Readable    bool   `json:"readable"`
-	Writable    bool   `json:"writable"`
-	UID         int    `json:"-"`
+	// AbsPath is the operational path used for re-authorization and matching.
+	// DisplayPath is only a human-readable label.
+	AbsPath  string `json:"absPath"`
+	Readable bool   `json:"readable"`
+	Writable bool   `json:"writable"`
+	UID      int    `json:"-"`
 	// Device and Inode bind the grant to the object that was actually
 	// authorized. They are deliberately absent from the public JSON shape.
 	Device uint64 `json:"-"`
@@ -61,7 +62,7 @@ type FileSession struct {
 	ID        string         `json:"fileSessionId"`
 	RootID    string         `json:"rootId"`
 	RelPath   string         `json:"path"`
-	AbsPath   string         `json:"-"`
+	AbsPath   string         `json:"absPath"`
 	Meta      FileMeta       `json:"meta"`
 	Format    DocumentFormat `json:"format"`
 	Content   string         `json:"content"`

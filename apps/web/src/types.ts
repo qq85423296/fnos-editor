@@ -22,6 +22,7 @@ export interface FileSession {
   fileSessionId: string;
   rootId: string;
   path: string;
+  absPath: string;
   meta: FileMeta;
   format: DocumentFormat;
   content: string;
@@ -33,8 +34,10 @@ export interface Root {
   rootId: string;
   kind: 'directory' | 'single-file';
   displayName: string;
+  /** Human-readable label only; never use for filesystem operations. */
   displayPath: string;
-  openPath?: string;
+  /** Operational path used for authorization and path matching. */
+  absPath: string;
   readable: boolean;
   writable: boolean;
   snapshotReady?: boolean;

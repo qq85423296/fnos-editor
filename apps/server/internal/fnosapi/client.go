@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -63,7 +64,9 @@ func (c *Client) call(ctx context.Context, req string, data interface{}) (json.R
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+c.cfg.APIToken)
+	// TRIM_API_TOKEN may be rotated by re-registration or reinstall, so it is
+	// read from the current process environment on every call and never persisted.
+	httpReq.Header.Set("Authorization", "Bearer "+os.Getenv("TRIM_API_TOKEN"))
 
 	resp, err := c.client.Do(httpReq)
 	if err != nil {
@@ -131,21 +134,57 @@ func (c *Client) GetUserAccessibleFolders(ctx context.Context, uid int) ([]strin
 	return result.Paths, nil
 }
 
-// ConvertPath converts an internal path to a user-facing display path.
-func (c *Client) ConvertPath(ctx context.Context, path string) (string, error) {
-	data, err := c.call(ctx, "trim.file.convertPath", map[string]interface{}{
+// DelUserAccessibleFolder revokes the user's directory authorization for this app.
+func (c *Client) DelUserAccessibleFolder(ctx context.Context, uid int, path string) error {
+	if path == "" || !filepath.IsAbs(path) {
+		return fmt.Errorf("invalid authorization path")
+	}
+	data, err := c.call(ctx, "trim.file.delUserAccessibleFolder", map[string]interface{}{
+		"uid":  uid,
 		"path": path,
+	})
+	if err != nil {
+		return err
+	}
+	var result struct {
+		Success bool `json:"suc"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("parse revoke response: %w", err)
+	}
+	if !result.Success {
+		return fmt.Errorf("fnOS rejected the authorization revoke")
+	}
+	return nil
+}
+
+// ConvertPath converts an internal path to a user-facing display path. The
+// language parameter is required by the current API contract.
+func (c *Client) ConvertPath(ctx context.Context, path string, language string) (string, error) {
+	if language == "" {
+		language = "zh-CN"
+	}
+	data, err := c.call(ctx, "trim.file.convertPath", map[string]interface{}{
+		"path":     path,
+		"language": language,
 	})
 	if err != nil {
 		return "", err
 	}
 	var result struct {
-		DisplayPath string `json:"displayPath"`
+		Status int `json:"status"`
+		Items  []struct {
+			Path         string `json:"path"`
+			SemanticPath string `json:"semanticPath"`
+		} `json:"result"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
 		return "", fmt.Errorf("parse path response: %w", err)
 	}
-	return result.DisplayPath, nil
+	if result.Status != 0 || len(result.Items) == 0 {
+		return "", fmt.Errorf("path conversion status %d", result.Status)
+	}
+	return result.Items[0].SemanticPath, nil
 }
 
 // MoveToTrash asks fnOS to perform its managed file.rm operation. fnos-cli

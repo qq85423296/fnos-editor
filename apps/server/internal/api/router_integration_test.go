@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/fnos-editor/server/internal/config"
@@ -48,6 +49,12 @@ func newIntegrationServerWithConfig(t *testing.T) (*httptest.Server, string, *co
 		t.Fatal(err)
 	}
 
+	// System-side per-app directory authorizations, independent from user ACL.
+	accessible := &struct {
+		sync.Mutex
+		folders []string
+	}{folders: []string{authorized}}
+
 	mockSocket := filepath.Join(temp, "fnos.sock")
 	listener, err := net.Listen("unix", mockSocket)
 	if err != nil {
@@ -56,23 +63,60 @@ func newIntegrationServerWithConfig(t *testing.T) (*httptest.Server, string, *co
 	mock := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request mockRequest
 		_ = json.NewDecoder(r.Body).Decode(&request)
+		if r.Header.Get("Authorization") != "Bearer integration-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch request.Req {
 		case "trim.file.checkUserACL":
 			path, _ := request.Data["path"].(string)
 			_, revokeErr := os.Stat(filepath.Join(authorized, ".revoke-test-authorization"))
 			allowed := revokeErr != nil && strings.HasPrefix(path, authorized) && !strings.HasPrefix(path, filepath.Join(authorized, "private"))
+			// Files whose name contains "locked-target" model a read-only file
+			// inside a writable directory.
+			writable := allowed && !strings.Contains(filepath.Base(path), "locked-target")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
 				"data": []map[string]any{{
-					"path": path, "readable": allowed, "writable": allowed, "deletable": allowed,
+					"path": path, "readable": allowed, "writable": writable, "deletable": writable,
 				}},
 			})
+		case "trim.file.getUserAccessibleFolders":
+			accessible.Lock()
+			folders := append([]string(nil), accessible.folders...)
+			accessible.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0, "data": map[string]any{"paths": folders},
+			})
+		case "trim.file.delUserAccessibleFolder":
+			path, _ := request.Data["path"].(string)
+			accessible.Lock()
+			kept := accessible.folders[:0]
+			for _, folder := range accessible.folders {
+				if folder != path {
+					kept = append(kept, folder)
+				}
+			}
+			accessible.folders = kept
+			accessible.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"suc": true}})
 		case "trim.file.convertPath":
 			path, _ := request.Data["path"].(string)
+			language, _ := request.Data["language"].(string)
+			if language == "" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": 400, "msg": "language is required"})
+				return
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0,
-				"data": map[string]string{"displayPath": "我的文件" + strings.TrimPrefix(path, authorized)},
+				"data": map[string]any{
+					"status": 0,
+					"result": []map[string]string{{
+						"path":         path,
+						"semanticPath": "我的文件" + strings.TrimPrefix(path, authorized),
+					}},
+				},
 			})
 		case "file.rm":
 			files, _ := request.Data["files"].([]any)
@@ -102,12 +146,12 @@ func newIntegrationServerWithConfig(t *testing.T) (*httptest.Server, string, *co
 	}
 	t.Setenv("FNOS_EDITOR_UI_DIR", uiDir)
 	t.Setenv("FNOS_EDITOR_STORE", "0")
+	t.Setenv("TRIM_API_TOKEN", "integration-token")
 	cfg := config.Load()
 	cfg.PkgVar = filepath.Join(temp, "var")
 	cfg.PkgEtc = filepath.Join(temp, "etc")
 	cfg.PkgTmp = filepath.Join(temp, "tmp")
 	cfg.APISocket = mockSocket
-	cfg.APIToken = "integration-token"
 	server := httptest.NewServer(NewRouter(cfg))
 	t.Cleanup(server.Close)
 	return server, authorized, cfg
@@ -292,7 +336,7 @@ func TestIntegrationSaveIdempotencyPayloadReplay(t *testing.T) {
 	}
 }
 
-func TestIntegrationFileAssociationUsesAuthorizedParent(t *testing.T) {
+func TestIntegrationFileAssociationStaysSingleFile(t *testing.T) {
 	server, authorized, _ := newIntegrationServer(t)
 	base := "/app/fnos-editor/api/v1"
 	path := filepath.Join(authorized, "config.yaml")
@@ -303,21 +347,29 @@ func TestIntegrationFileAssociationUsesAuthorizedParent(t *testing.T) {
 		t.Fatalf("file association root should resolve, got %d %v", status, response)
 	}
 	root := response["data"].(map[string]any)
-	if root["kind"] != "directory" || root["openPath"] != "config.yaml" {
-		t.Fatalf("expected authorized parent directory with open path, got %v", root)
+	// The system authorizes exactly the associated file. A client-supplied
+	// source string must never widen the grant to the parent directory.
+	if root["kind"] != "single-file" {
+		t.Fatalf("file association must stay a single-file root, got %v", root["kind"])
+	}
+	if root["openPath"] != nil {
+		t.Fatalf("file association must not produce an openPath, got %v", root["openPath"])
+	}
+	if root["absPath"] != path {
+		t.Fatalf("unexpected operational path: %v", root["absPath"])
 	}
 	rootID := root["rootId"].(string)
 
 	status, response = integrationRequest(t, server, http.MethodPost, base+"/file-sessions", map[string]any{
-		"rootId": rootID, "path": "config.yaml",
+		"rootId": rootID, "path": "",
 	}, "1000")
 	if status != http.StatusOK {
-		t.Fatalf("associated file should open from parent directory, got %d %v", status, response)
+		t.Fatalf("associated file should open directly, got %d %v", status, response)
 	}
 
 	status, response = integrationRequest(t, server, http.MethodGet, base+"/entries?rootId="+rootID, nil, "1000")
 	if status != http.StatusOK || len(response["data"].(map[string]any)["items"].([]any)) != 1 {
-		t.Fatalf("parent directory entries should be visible, got %d %v", status, response)
+		t.Fatalf("single-file entries should contain one file, got %d %v", status, response)
 	}
 }
 
@@ -355,6 +407,32 @@ func TestIntegrationSingleFileRootRemainsStrict(t *testing.T) {
 	if status != http.StatusOK || len(response["data"].(map[string]any)["items"].([]any)) != 1 {
 		t.Fatalf("single-file entries should contain one file, got %d %v", status, response)
 	}
+}
+
+func TestIntegrationOverwriteRejectsReadOnlyTarget(t *testing.T) {
+	server, authorized, _ := newIntegrationServer(t)
+	base := basePathForTest()
+	target := filepath.Join(authorized, "locked-target.txt")
+	if err := os.WriteFile(target, []byte("original content\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, response := integrationRequest(t, server, http.MethodPost, base+"/roots:resolve", map[string]any{
+		"requestId": "req_locked_root", "path": authorized, "source": "picker",
+	}, "1000")
+	rootID := response["data"].(map[string]any)["rootId"].(string)
+
+	// The parent directory is writable, but the target file itself is read-only
+	// for this user. Overwriting must be rejected before any bytes are written.
+	overwrite := map[string]any{
+		"requestId": "req_locked_overwrite", "idempotencyKey": "locked-overwrite-1", "rootId": rootID,
+		"directoryPath": "", "name": "locked-target.txt", "overwrite": true, "baseRevision": "any",
+		"format": map[string]any{"encoding": "UTF-8", "bom": false, "eol": "LF", "finalNewline": true}, "content": "must not write\n",
+	}
+	status, resp := integrationRequest(t, server, http.MethodPost, base+"/files", overwrite, "1000")
+	if status != http.StatusForbidden || resp["error"].(map[string]any)["code"] != "READ_ONLY" {
+		t.Fatalf("overwrite of a read-only target must be rejected: %d %v", status, resp)
+	}
+	assertFileContent(t, target, "original content\n")
 }
 
 func TestIntegrationEntriesSortFilesBeforeDirectories(t *testing.T) {

@@ -5,6 +5,22 @@
 
 本文档按实际发生的工作记录，不把“文档完成”“代码存在”或“场景已设计”写成“功能已验收”。
 
+## 2026-12-06：0.13.21 官方规范自查修复与真机验证
+
+- 依据官方授权文档修复 P0：`roots:resolve` 上架模式对目录授权增加 `getUserAccessibleFolders` 系统授权核验，撤销后 412；真机实测无授权 412、授权后 200；
+- 文件关联不再凭客户端 `source` 展开父目录，保持严格单文件根；真机验证 kind=single-file；
+- `POST /files` 覆盖已存在文件前校验目标文件自身 `writable`（父目录可写但目标只读时拒绝）；
+- `listRoots` 上架模式过滤已撤销系统授权的目录根（API 故障时保留列表，使用时仍有 ACL 兜底）；
+- 移除授权目录时调用 `delUserAccessibleFolder` 同步撤销系统授权；真机验证删除后 resolve 恢复 412；
+- `TRIM_API_TOKEN` 每次调用从进程环境读取并新增轮换回归测试；
+- `trim.file.convertPath` 按当前契约传入 `language` 并解析 `result[].semanticPath`；`Root/FileSession` 暴露 `absPath` 操作路径，前端所有授权、匹配与剪贴板路径改用 `absPath`，`displayPath` 仅作展示；
+- 独立浏览器授权改走 SDK `openAppAuth`＋同源 `callback.html` 回调页，校验业务 `state`，并支持本页作为回调目标时自动消费参数；
+- `cmd/main` 启动失败写入 `TRIM_TEMP_LOGFILE`，超时终止未就绪进程；
+- manifest 新增 `changelog` 字段；
+- 真机（fnOS 局域网 fnOS 测试主机（x86））完整验证 16/16：安装升级（卸载重装、数据卷 3）、`signatureTrusted: true`、网关与系统注册图标 200、卷外 `/ /etc /tmp` 全 403、目录列表、打开、创建（属主为应用用户 uid 958）、保存、重开核对、草稿；
+- 前端 35 项正式构建回归＋新增单文件关联场景 2/2 通过；Go 全量测试、vet、TypeScript 通过；
+- 正式签名包：x86 5,833,698 bytes，ARM 5,517,116 bytes；ARM 实机仍待验证。
+
 ## 2026-12-05：0.13.20 文件接口 realpath 卷边界
 
 - 按第二次审核意见，上架模式所有用户文件路径在 `EvalSymlinks` 后必须匹配 `/volN`；`/`、`/etc`、`/tmp` 统一返回 403 `PATH_OUTSIDE_VOLUME`；

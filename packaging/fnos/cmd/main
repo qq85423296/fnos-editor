@@ -15,6 +15,14 @@ log() {
   printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
 }
 
+# fnOS shows TRIM_TEMP_LOGFILE content to the user when a lifecycle script
+# fails. Report actionable reasons there, not only in the private app log.
+user_error() {
+  if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+    printf '%s\n' "$1" >> "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+  fi
+}
+
 is_running() {
   [ -r "$PID_FILE" ] || return 1
   pid=$(tr -cd '0-9' < "$PID_FILE")
@@ -39,11 +47,19 @@ start() {
     fi
     if ! kill -0 "$pid" 2>/dev/null; then
       log "server exited during startup"
+      rm -f "$PID_FILE"
+      user_error "文档编辑器启动失败：后台服务进程提前退出。请尝试重新启动应用；若反复出现，请查看应用日志 $LOG_FILE 或联系开发者。"
       return 1
     fi
     sleep 1
   done
-  log "startup timed out"
+  # A process that never became ready must not outlive the failed start.
+  kill -TERM "$pid" 2>/dev/null || true
+  sleep 1
+  kill -KILL "$pid" 2>/dev/null || true
+  rm -f "$PID_FILE" "$SOCKET_PATH"
+  log "startup timed out; terminated pid=$pid"
+  user_error "文档编辑器启动失败：后台服务 10 秒内未就绪，已自动停止。请尝试重新启动应用；若反复出现，请查看应用日志 $LOG_FILE 或联系开发者。"
   return 1
 }
 

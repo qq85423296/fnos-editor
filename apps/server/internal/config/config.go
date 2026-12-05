@@ -15,7 +15,6 @@ type Config struct {
 	PkgEtc      string
 	PkgVar      string
 	PkgTmp      string
-	APIToken    string
 	APISocket   string
 	UID         int
 	IsAdmin     bool
@@ -34,11 +33,10 @@ func Load() *Config {
 		PkgEtc:      envOr("TRIM_PKGETC", "/var/apps/"+appName+"/etc"),
 		PkgVar:      envOr("TRIM_PKGVAR", "/var/apps/"+appName+"/var"),
 		PkgTmp:      envOr("TRIM_PKGTMP", "/var/apps/"+appName+"/tmp"),
-		APIToken:    os.Getenv("TRIM_API_TOKEN"),
 		APISocket:   envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		UID:         uid,
 		IsAdmin:     isAdmin,
-		Version:     "0.13.20",
+		Version:     "0.13.21",
 		StoreMode:   os.Getenv("FNOS_EDITOR_STORE") == "1",
 	}
 }

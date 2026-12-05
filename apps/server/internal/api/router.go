@@ -303,11 +303,33 @@ func (r *Router) listRoots(w http.ResponseWriter, req *http.Request) {
 	uid := middleware.GetUID(req.Context())
 	roots := r.store.ListRoots(uid)
 	if r.cfg.StoreMode {
+		// Directory grants that the user revoked system-side are no longer
+		// offered for browsing. The ACL layer keeps enforcing access on use;
+		// this only keeps the visible list honest. A folders lookup failure
+		// keeps the roots so a transient API error never hides user data.
+		var folders []string
+		if listed, err := r.fnosAPI.GetUserAccessibleFolders(req.Context(), uid); err == nil {
+			folders = listed
+		} else {
+			folders = nil
+		}
 		visible := make([]types.Root, 0, len(roots))
 		for _, root := range roots {
 			resolved, _, err := pathguard.SnapshotRoot(root.AbsPath)
 			if err != nil || filepath.Clean(resolved) != filepath.Clean(root.AbsPath) || pathguard.ValidateVolumePath(resolved) != nil {
 				continue
+			}
+			if folders != nil && root.Kind == "directory" {
+				covered := false
+				for _, folder := range folders {
+					if folderCoversPath(folder, root.AbsPath) {
+						covered = true
+						break
+					}
+				}
+				if !covered {
+					continue
+				}
 			}
 			visible = append(visible, root)
 		}
@@ -367,14 +389,11 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 	}
 	kind := "directory"
 	rootPath := resolvedPath
-	openPath := ""
 	if !stat.IsDir() {
+		// A file association grants exactly that file. The system never
+		// authorizes the parent directory implicitly, so a client-supplied
+		// source string must not widen the scope.
 		kind = "single-file"
-		if body.Source == "file-association" {
-			kind = "directory"
-			rootPath = filepath.Dir(resolvedPath)
-			openPath = filepath.Base(resolvedPath)
-		}
 	}
 	rootPath, identity, err := pathguard.SnapshotRoot(rootPath)
 	if err != nil {
@@ -384,6 +403,21 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 	if accessErr := r.validateStoreVolumePath(rootPath); accessErr != nil {
 		r.writeAccessError(w, req, accessErr)
 		return
+	}
+	// checkUserACL reports the user's permission, not the app's authorization.
+	// Directory grants must therefore also be confirmed against the system's
+	// user-authorization list for this app. Single-file grants are not
+	// queryable and rely on the picker/file-association result plus ACL.
+	if r.cfg.StoreMode && kind == "directory" {
+		authorized, accessErr := r.storeDirectoryAuthorized(req, uid, rootPath)
+		if accessErr != nil {
+			r.writeError(w, req, http.StatusInternalServerError, "INTERNAL_ERROR", "无法验证应用授权状态")
+			return
+		}
+		if !authorized {
+			r.writeError(w, req, http.StatusPreconditionFailed, "AUTHORIZATION_REQUIRED", "请先在系统中授权该目录给本应用")
+			return
+		}
 	}
 	readable, writable, _, err = r.fnosAPI.CheckUserACL(req.Context(), uid, rootPath)
 	if err != nil {
@@ -395,8 +429,8 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Convert path for display
-	displayPath, _ := r.fnosAPI.ConvertPath(req.Context(), rootPath)
+	// Convert path for display; the raw path remains the operational identity.
+	displayPath, _ := r.fnosAPI.ConvertPath(req.Context(), rootPath, requestLanguage(req))
 	if displayPath == "" {
 		displayPath = rootPath
 	}
@@ -405,7 +439,6 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 		Kind:          kind,
 		DisplayName:   filepath.Base(rootPath),
 		DisplayPath:   displayPath,
-		OpenPath:      openPath,
 		AbsPath:       rootPath,
 		Readable:      readable,
 		Writable:      writable,
@@ -418,9 +451,61 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 	r.writeJSON(w, root)
 }
 
+// storeDirectoryAuthorized verifies a directory grant against the fnOS
+// user-authorization list for this app. Failures fail closed.
+func (r *Router) storeDirectoryAuthorized(req *http.Request, uid int, rootPath string) (bool, error) {
+	folders, err := r.fnosAPI.GetUserAccessibleFolders(req.Context(), uid)
+	if err != nil {
+		return false, err
+	}
+	for _, folder := range folders {
+		if folderCoversPath(folder, rootPath) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// folderCoversPath reports whether an authorized folder equals or contains the
+// requested root. Both inputs are canonicalized before comparison.
+func folderCoversPath(folder, rootPath string) bool {
+	cleanFolder, cleanRoot := filepath.Clean(folder), filepath.Clean(rootPath)
+	return cleanFolder == cleanRoot || strings.HasPrefix(cleanRoot, cleanRootSep(cleanFolder))
+}
+
+func cleanRootSep(cleanFolder string) string {
+	if cleanFolder == string(filepath.Separator) {
+		return string(filepath.Separator)
+	}
+	return cleanFolder + string(filepath.Separator)
+}
+
+// requestLanguage maps the browser's Accept-Language header to the language
+// tag expected by trim.file.convertPath.
+func requestLanguage(req *http.Request) string {
+	accepted := strings.ToLower(req.Header.Get("Accept-Language"))
+	if strings.HasPrefix(accepted, "en") {
+		return "en-US"
+	}
+	return "zh-CN"
+}
+
 func (r *Router) deleteRoot(w http.ResponseWriter, req *http.Request) {
 	uid := middleware.GetUID(req.Context())
 	rootID := req.PathValue("rootId")
+	root, ok := r.store.GetRoot(rootID, uid)
+	if !ok {
+		r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "授权根不存在")
+		return
+	}
+	// Directory authorizations exist system-side and must actually be revoked;
+	// single-file grants have no queryable system record to remove.
+	if root.Kind == "directory" && root.AbsPath != "" {
+		if err := r.fnosAPI.DelUserAccessibleFolder(req.Context(), uid, root.AbsPath); err != nil {
+			r.writeError(w, req, http.StatusInternalServerError, "REVOKE_FAILED", "撤销系统授权失败，请稍后重试或在系统设置中移除")
+			return
+		}
+	}
 	if err := r.store.RemoveRoot(rootID, uid); err != nil {
 		if errors.Is(err, filestore.ErrRootNotFound) {
 			r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "授权根不存在")
@@ -618,7 +703,7 @@ func (r *Router) createFileSession(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
-	displayPath, _ := r.fnosAPI.ConvertPath(req.Context(), absPath)
+	displayPath, _ := r.fnosAPI.ConvertPath(req.Context(), absPath, requestLanguage(req))
 	if displayPath == "" {
 		displayPath = absPath
 	}
@@ -958,6 +1043,16 @@ func (r *Router) createFile(w http.ResponseWriter, req *http.Request) {
 		if !currentInfo.Mode().IsRegular() || body.BaseRevision == nil {
 			r.writeError(w, req, http.StatusConflict, "REVISION_REQUIRED", "覆盖普通文件必须提供当前 revision")
 			return
+		}
+		// Overwriting targets an existing file: the file's own writable state
+		// must be checked, not only the parent directory's.
+		if !r.rootMode(req) {
+			_, targetWritable, _, targetErr := r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
+			if targetErr != nil || !targetWritable {
+				r.writeError(w, req, http.StatusForbidden, "READ_ONLY", "没有该文件的写入权限")
+				return
+			}
+			permissions.writable = targetWritable
 		}
 		currentData, readErr := os.ReadFile(absPath)
 		if readErr != nil {

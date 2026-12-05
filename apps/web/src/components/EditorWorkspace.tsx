@@ -178,7 +178,7 @@ export function EditorWorkspace() {
   const downloadCurrent = async () => {
     if (!activeTab) return;
     if (activeTab.session.meta.mode === 'viewer') {
-      const fullPath = activeTab.session.meta.displayPath;
+      const fullPath = activeTab.session.absPath;
       const parent = fullPath.slice(0, Math.max(0, fullPath.lastIndexOf('/')));
       try {
         await openFileManager(parent || '/');
@@ -229,7 +229,7 @@ export function EditorWorkspace() {
     if (!tabMenu) return;
     const tab = tabs.find((item) => item.session.fileSessionId === tabMenu.tabId);
     if (!tab) return;
-    const value = tab.session.meta.displayPath;
+    const value = tab.session.absPath;
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
       else {

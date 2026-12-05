@@ -168,8 +168,8 @@ export function FileTree() {
 
   const reauthorizeRoot = async (root: Root, automatic = false) => {
     try {
-      if (!automatic) await authorizeFile(root.displayPath);
-      const refreshed = await resolveRoot(root.displayPath, automatic ? 'authorization-callback' : 'picker');
+      if (!automatic) await authorizeFile(root.absPath);
+      const refreshed = await resolveRoot(root.absPath, automatic ? 'authorization-callback' : 'picker');
       if (!refreshed) return;
       invalidateTreeRequests();
       setChildrenMap((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith(`${root.rootId}:`))));
@@ -317,7 +317,7 @@ export function FileTree() {
   };
 
   const copyFullPath = async (target: MenuTarget) => {
-    const value = target.entry?.fullPath || target.root.displayPath;
+    const value = target.entry?.fullPath || target.root.absPath;
     try {
       await writeClipboard(value);
       setContextMenu(null);
@@ -338,7 +338,7 @@ export function FileTree() {
   const openInFileManager = async () => {
     if (!deleteTarget) return;
     const { root, entry } = deleteTarget;
-    const fullPath = entry?.fullPath || root.displayPath;
+    const fullPath = entry?.fullPath || root.absPath;
     const targetDirectory = entry?.kind === 'file' || root.kind === 'single-file'
       ? fullPath.slice(0, Math.max(0, fullPath.lastIndexOf('/')))
       : fullPath;
@@ -526,7 +526,7 @@ export function FileTree() {
       </div>)}</div>
     </Modal>}
     {deleteTarget && <Modal title="在文件管理器中删除" subtitle="应用内不直接删除文件" onClose={() => setDeleteTarget(null)} size="small" footer={<><button className="button secondary" onClick={() => setDeleteTarget(null)}>取消</button><button className="button primary" onClick={() => void openInFileManager()}><Icon name="external" size={14} />打开文件管理器</button></>}>
-      <div className="delete-confirm"><Icon name="info" size={22} /><p>当前 fnOS 开放能力不提供应用内删除。请在系统文件管理器中确认<strong>{deleteTarget.entry?.name ?? deleteTarget.root.displayName}</strong>的删除或回收站操作。</p><code>{deleteTarget.entry?.fullPath || deleteTarget.root.displayPath}</code><p>未保存的草稿会保留在恢复中心。</p></div>
+      <div className="delete-confirm"><Icon name="info" size={22} /><p>当前 fnOS 开放能力不提供应用内删除。请在系统文件管理器中确认<strong>{deleteTarget.entry?.name ?? deleteTarget.root.displayName}</strong>的删除或回收站操作。</p><code>{deleteTarget.entry?.fullPath || deleteTarget.root.absPath}</code><p>未保存的草稿会保留在恢复中心。</p></div>
     </Modal>}
     </>
   );

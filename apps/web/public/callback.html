@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>授权完成</title>
+  <style>
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f7fa; color: #1f2937; }
+    main { text-align: center; }
+    p { margin: 8px 0 20px; color: #6b7280; }
+    button { padding: 8px 22px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h2>授权已完成</h2>
+    <p>正在返回文档编辑器，本窗口将自动关闭。</p>
+    <button onclick="manualClose()">手动关闭</button>
+  </main>
+  <script>
+    (function () {
+      var query = window.location.search;
+      if (query && window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'fnos-editor:auth-result', query: query }, window.location.origin);
+      }
+      function manualClose() { window.close(); }
+      window.manualClose = manualClose;
+      setTimeout(manualClose, 600);
+    })();
+  </script>
+</body>
+</html>

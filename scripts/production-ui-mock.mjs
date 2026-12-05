@@ -64,7 +64,7 @@ const targetPath = `${process.env.POC_MOCK_ROOT || '/tmp/fnos-editor-poc-fixture
 const fileName = targetPath.split('/').pop();
 const rootKind = process.env.POC_MOCK_ROOT || 'directory';
 const openPath = rootKind === 'directory' ? fileName : '';
-const root = { rootId: 'root_assoc', kind: rootKind, displayName: rootKind === 'directory' ? 'poc-fixtures' : fileName, displayPath: rootKind === 'directory' ? targetPath.slice(0, targetPath.lastIndexOf('/')) : targetPath, openPath, readable: true, writable: true, snapshotReady: true };
+const root = { rootId: 'root_assoc', kind: rootKind, displayName: rootKind === 'directory' ? 'poc-fixtures' : fileName, displayPath: rootKind === 'directory' ? targetPath.slice(0, targetPath.lastIndexOf('/')) : targetPath, absPath: rootKind === 'directory' ? targetPath.slice(0, targetPath.lastIndexOf('/')) : targetPath, readable: true, writable: true, snapshotReady: true };
 const logContent = Array.from({ length: 600 }, (_, index) => `2026-11-27T10:00:${String(index % 60).padStart(2, '0')}Z ${index % 3 === 0 ? 'ERROR' : index % 3 === 1 ? 'WARN' : 'INFO'} request_id=${index + 1} 192.168.1.${(index % 250) + 1} "message ${index + 1}"`).join('\n') + '\n';
 const session = {
   fileSessionId: 'fs_assoc', rootId: root.rootId, path: openPath,
@@ -76,14 +76,22 @@ const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
   if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.20', latest: { version: '0.13.20', releasedAt: '2026-12-05', notes: ['文件接口 realpath 后仅允许 /volN 数据卷'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.21', latest: { version: '0.13.21', releasedAt: '2026-12-06', notes: ['目录授权改为系统授权核验，文件关联不再展开父目录'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
   }
-  if (url.endsWith('/roots') && method === 'GET') return { items: [] };
+  // A previously granted directory root, as returned by the real backend after
+  // the user authorized poc-fixtures through the host picker.
+  if (url.endsWith('/roots') && method === 'GET') return { items: process.env.POC_FRESH_ASSOC === '1' ? [] : [root] };
   if (url.includes('/roots/') && method === 'DELETE') return { success: true };
-  if (url.endsWith('/roots:resolve')) return root;
+  if (url.endsWith('/roots:resolve')) {
+    const body = postData ? JSON.parse(postData) : {};
+    // The current backend contract: a file target resolves to a strict
+    // single-file root; directory targets keep the directory grant.
+    if (body.path === targetPath) return { ...root, kind: 'single-file', displayName: fileName, displayPath: targetPath, absPath: targetPath };
+    return root;
+  }
   if (url.includes('/file-sessions') && method === 'POST') {
     const body = postData ? JSON.parse(postData) : {};
     if (body.path === 'binary.bin') return { __status: 415, __body: { error: { code: 'BINARY_FILE', message: '二进制文件不能以文本方式编辑', requestId: 'mock' } } };
@@ -206,6 +214,16 @@ if (process.env.POC_AUTH_EXPIRED === '1') {
   process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
 }
 checks.push({ name: '文件关联自动打开', passed: initial.result.value.editor.includes(process.env.POC_DISMISS_NOTICE === '1' ? 'enabled: true' : fileName === 'app.log' ? 'ERROR' : fileName === 'crlf.txt' ? 'line1' : fileName.endsWith('.json') ? '"enabled":false' : 'enabled: false') && initial.result.value.title.includes(fileName), details: initial.result.value });
+if (process.env.POC_FRESH_ASSOC === '1') {
+  // With no prior directory grant, the deep link must resolve to a strict
+  // single-file root that shows exactly the associated file.
+  const strict = await evaluate(`({files:document.querySelectorAll('.tree-file-name').length,editor:document.querySelector('.cm-content')?.textContent||'',treeText:document.querySelector('.file-tree')?.textContent||''})`);
+  checks.push({ name: '无目录授权时文件关联为严格单文件根', passed: strict.result.value.files === 1 && strict.result.value.editor.includes('enabled: false') && !strict.result.value.treeText.includes('other.json'), details: strict.result.value });
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+  clearInterval(interval);
+  ws.close();
+  process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
+}
 if (process.env.POC_TAB_SCROLL === '1') {
   for (const name of ['other.json', 'guide.md', 'sample.ts', 'app.log']) {
     await evaluate(`[...document.querySelectorAll('.tree-file-name')].find(e=>e.textContent.trim()===${JSON.stringify(name)})?.click()`);

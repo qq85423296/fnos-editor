@@ -458,7 +458,7 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
   loadRoots: async () => {
     const { items } = await api.listRoots();
     const unique = new Map<string, Root>();
-    for (const root of items) unique.set(`${root.kind}:${root.displayPath}`, root);
+    for (const root of items) unique.set(`${root.kind}:${root.absPath}`, root);
     set({ roots: [...unique.values()] });
   },
 
@@ -529,7 +529,7 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
         source: source as 'file-association' | 'picker' | 'authorization-callback',
       });
       set((state) => ({
-        roots: [...state.roots.filter((item) => item.displayPath !== root.displayPath || item.kind !== root.kind), root],
+        roots: [...state.roots.filter((item) => item.absPath !== root.absPath || item.kind !== root.kind), root],
         status: 'workspace-empty',
         error: null,
       }));
@@ -548,15 +548,15 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
     // Reuse an already authorized root before asking the gateway or host again.
     // This also makes direct browser links work after a host session was granted.
     const existing = get().roots
-      .filter((item) => item.kind === 'single-file' ? item.displayPath === path : path === item.displayPath || path.startsWith(`${item.displayPath}/`))
-      .sort((a, b) => b.displayPath.length - a.displayPath.length)[0];
+      .filter((item) => item.kind === 'single-file' ? item.absPath === path : path === item.absPath || path.startsWith(`${item.absPath}/`))
+      .sort((a, b) => b.absPath.length - a.absPath.length)[0];
     if (existing) {
       if (existing.kind === 'single-file') {
         await get().openFile(existing.rootId, '');
         return;
       }
       await get().selectRoot(existing.rootId);
-      const relative = path === existing.displayPath ? '' : path.slice(existing.displayPath.length + 1);
+      const relative = path === existing.absPath ? '' : path.slice(existing.absPath.length + 1);
       if (relative) await get().openFile(existing.rootId, relative);
       return;
     }
@@ -578,9 +578,6 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
       return;
     }
     await get().selectRoot(root.rootId);
-    if (root.openPath) {
-      await get().openFile(root.rootId, root.openPath);
-    }
   },
 
   setOverlay: (overlay: OverlayKind) => set({ overlay, ...(overlay === null ? { newEntryTarget: null } : {}) }),
@@ -1260,4 +1257,11 @@ window.addEventListener('pagehide', flushWorkspacePersist);
 window.addEventListener('beforeunload', flushWorkspacePersist);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushWorkspacePersist();
+});
+
+// A standalone-browser authorization may complete while no direct caller is
+// awaiting it (page reloaded as the redirect target). Refresh the root list so
+// the newly authorized directory appears without a manual reload.
+window.addEventListener('fnos-editor-authorization-completed', () => {
+  void useWorkspace.getState().loadRoots();
 });
