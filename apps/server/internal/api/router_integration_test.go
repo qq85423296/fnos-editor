@@ -101,6 +101,7 @@ func newIntegrationServerWithConfig(t *testing.T) (*httptest.Server, string, *co
 		t.Fatal(err)
 	}
 	t.Setenv("FNOS_EDITOR_UI_DIR", uiDir)
+	t.Setenv("FNOS_EDITOR_STORE", "0")
 	cfg := config.Load()
 	cfg.PkgVar = filepath.Join(temp, "var")
 	cfg.PkgEtc = filepath.Join(temp, "etc")

@@ -133,7 +133,7 @@ bash scripts/build-signed-store.sh
 
 每次构建都会运行 `scripts/verify-store-fpk.py`，直接检查最终 FPK 的架构、权限、入口、无点路由、图标静态资源、checksums 和签名元数据。调试构建必须显式允许无签名，不能仅凭脚本执行成功就作为正式包提交。
 
-`run-as=package`、UID ACL、授权根、路径身份和保存安全仍保留。Root 调试包是另一套构建产物，不与上架包混用。
+`run-as=package`、UID ACL、授权根、路径身份和保存安全仍保留。Root 调试包是另一套构建产物，不与上架包混用。上架版用户文件接口在 realpath 后仅允许 `/volN` 数据卷，明确拒绝根目录、`/etc`、`/tmp` 和符号链接逃逸；内部应用草稿、日志与恢复备份仍保存在应用私有目录。两次审核修复与验证边界见 [商店审核记录](docs/STORE-REVIEW.md)。
 
 ## 在线更新与更新日志
 

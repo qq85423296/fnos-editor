@@ -76,7 +76,7 @@ const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
   if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.19', latest: { version: '0.13.19', releasedAt: '2026-12-04', notes: ['修复统一网关与图标 URL 中的点号'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.20', latest: { version: '0.13.20', releasedAt: '2026-12-05', notes: ['文件接口 realpath 后仅允许 /volN 数据卷'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };

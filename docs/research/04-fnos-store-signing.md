@@ -53,3 +53,4 @@ fnpack build --key /path/to/developer.key --cert /path/to/developer.crt
 - 包根及入口图标保留官方路径，另提供 `ui/dist/ui/images` 作为网关静态资源副本。`scripts/verify-store-fpk.py` 对最终 FPK 自动检查架构、权限、入口、图标、路径、敏感文件、checksums 和签名元数据。
 - 正式签名包包含 `META-INF/signature.json`、`META-INF/checksums.json` 和 `META-INF/developer.crt`，证书指纹与签发证书一致。
 - 0.13.19 最终签名包已完成双架构静态验包；x86 包内后端经 Unix Socket 实测图标、首页、JS 和 API 均为 200。最终签名包的设备安装、真实桌面图标请求和 ARM 实机仍需有效设备登录后复核，不把构建或本地请求等同于设备安装通过。
+- 0.13.20 根据第二次审核意见新增上架文件接口 `/volN` 白名单：用户文件在 realpath 后必须位于真实数字卷路径，根目录、`/etc`、`/tmp`、伪装前缀、旧根、旧会话及恢复目标均拒绝。详细边界与验证见 `docs/STORE-REVIEW.md`。

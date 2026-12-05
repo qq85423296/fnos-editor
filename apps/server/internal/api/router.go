@@ -57,6 +57,29 @@ type accessPermissions struct {
 	deletable bool
 }
 
+// validateStoreVolumePath is called with the canonical result of pathguard's
+// EvalSymlinks resolution. It applies to both newly granted and persisted roots.
+func (r *Router) validateStoreVolumePath(realPath string) *accessError {
+	if !r.cfg.StoreMode {
+		return nil
+	}
+	if err := pathguard.ValidateVolumePath(realPath); err != nil {
+		return &accessError{http.StatusForbidden, "PATH_OUTSIDE_VOLUME", "上架版仅允许访问 /volN 数据卷；已拒绝根目录、/etc、/tmp 及其他系统路径"}
+	}
+	return nil
+}
+
+func (r *Router) recoveryTargetPolicy(target string) error {
+	if !r.cfg.StoreMode {
+		return nil
+	}
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return fmt.Errorf("resolve recovery target: %w", err)
+	}
+	return pathguard.ValidateVolumePath(resolved)
+}
+
 func rootIdentity(root types.Root) pathguard.Identity {
 	return pathguard.Identity{Device: root.Device, Inode: root.Inode}
 }
@@ -65,9 +88,15 @@ func rootIdentity(root types.Root) pathguard.Identity {
 // existing handles. Root compatibility bypasses descendant ACLs only; the root
 // grant, its inode and its current ACL are always revalidated.
 func (r *Router) resolveAuthorizedPath(req *http.Request, uid int, root types.Root, relPath string, write bool) (string, accessPermissions, *accessError) {
+	if accessErr := r.validateStoreVolumePath(root.AbsPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
+	}
 	absPath, err := pathguard.ResolveAuthorized(root.AbsPath, relPath, rootIdentity(root))
 	if err != nil {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "ROOT_INVALID", "授权根或文件路径已变化，请重新授权"}
+	}
+	if accessErr := r.validateStoreVolumePath(absPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
 	}
 	rootReadable, rootWritable, rootDeletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
 	if err != nil || !rootReadable || (write && !rootWritable) {
@@ -84,13 +113,22 @@ func (r *Router) resolveAuthorizedPath(req *http.Request, uid int, root types.Ro
 	if err != nil || validatedPath != absPath {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "ROOT_INVALID", "授权校验期间文件路径已变化，请重试"}
 	}
+	if accessErr := r.validateStoreVolumePath(validatedPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
+	}
 	return absPath, permissions, nil
 }
 
 func (r *Router) resolveAuthorizedParent(req *http.Request, uid int, root types.Root, relPath string) (string, accessPermissions, *accessError) {
+	if accessErr := r.validateStoreVolumePath(root.AbsPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
+	}
 	absPath, err := pathguard.ResolveAuthorized(root.AbsPath, relPath, rootIdentity(root))
 	if err != nil {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "ROOT_INVALID", "授权根或文件路径已变化，请重新授权"}
+	}
+	if accessErr := r.validateStoreVolumePath(absPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
 	}
 	rootReadable, rootWritable, rootDeletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
 	if err != nil || !rootReadable || !rootWritable {
@@ -108,6 +146,9 @@ func (r *Router) resolveAuthorizedParent(req *http.Request, uid int, root types.
 	validatedPath, err := pathguard.ResolveAuthorized(root.AbsPath, relPath, rootIdentity(root))
 	if err != nil || validatedPath != absPath {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "ROOT_INVALID", "授权校验期间创建路径已变化，请重试"}
+	}
+	if accessErr := r.validateStoreVolumePath(validatedPath); accessErr != nil {
+		return "", accessPermissions{}, accessErr
 	}
 	return absPath, permissions, nil
 }
@@ -144,7 +185,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 		fnosAPI: fnosapi.NewClient(cfg),
 		updates: updatecheck.New(cfg.Version, os.Getenv("FNOS_EDITOR_UPDATE_URL")),
 	}
-	if unresolved, err := save.RecoverPending(cfg.RecoveryDir()); err != nil {
+	if unresolved, err := save.RecoverPendingWithPolicy(cfg.RecoveryDir(), r.recoveryTargetPolicy); err != nil {
 		for _, journal := range unresolved {
 			log.Printf("recovery required operation=%s target=%s backup=%s originalHash=%s newHash=%s", journal.OperationID, journal.TargetPath, journal.BackupPath, journal.OriginalHash, journal.NewHash)
 		}
@@ -261,6 +302,17 @@ func (r *Router) sessionStatus(w http.ResponseWriter, req *http.Request) {
 func (r *Router) listRoots(w http.ResponseWriter, req *http.Request) {
 	uid := middleware.GetUID(req.Context())
 	roots := r.store.ListRoots(uid)
+	if r.cfg.StoreMode {
+		visible := make([]types.Root, 0, len(roots))
+		for _, root := range roots {
+			resolved, _, err := pathguard.SnapshotRoot(root.AbsPath)
+			if err != nil || filepath.Clean(resolved) != filepath.Clean(root.AbsPath) || pathguard.ValidateVolumePath(resolved) != nil {
+				continue
+			}
+			visible = append(visible, root)
+		}
+		roots = visible
+	}
 	for index := range roots {
 		roots[index].SnapshotReady = roots[index].SnapshotReady || (roots[index].Device != 0 && roots[index].Inode != 0)
 	}
@@ -275,6 +327,20 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	resolvedPath := ""
+	var err error
+	if r.cfg.StoreMode {
+		resolvedPath, _, err = pathguard.SnapshotRoot(body.Path)
+		if err != nil {
+			r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "路径不存在或无效")
+			return
+		}
+		if accessErr := r.validateStoreVolumePath(resolvedPath); accessErr != nil {
+			r.writeAccessError(w, req, accessErr)
+			return
+		}
+	}
+
 	// Preserve the gateway's authorization decision for the user-supplied path,
 	// then verify it again on the canonical root used by the grant.
 	readable, writable, _, err := r.fnosAPI.CheckUserACL(req.Context(), uid, body.Path)
@@ -287,12 +353,12 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Resolve and snapshot only the path explicitly granted by the user. Later
-	// replacements at this path never become a new authorization.
-	resolvedPath, _, err := pathguard.SnapshotRoot(body.Path)
-	if err != nil {
-		r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "路径不存在或无效")
-		return
+	if resolvedPath == "" {
+		resolvedPath, _, err = pathguard.SnapshotRoot(body.Path)
+		if err != nil {
+			r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "路径不存在或无效")
+			return
+		}
 	}
 	stat, err := os.Stat(resolvedPath)
 	if err != nil {
@@ -313,6 +379,10 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 	rootPath, identity, err := pathguard.SnapshotRoot(rootPath)
 	if err != nil {
 		r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "授权根不存在或无效")
+		return
+	}
+	if accessErr := r.validateStoreVolumePath(rootPath); accessErr != nil {
+		r.writeAccessError(w, req, accessErr)
 		return
 	}
 	readable, writable, _, err = r.fnosAPI.CheckUserACL(req.Context(), uid, rootPath)
@@ -970,6 +1040,20 @@ func (r *Router) createDirectory(w http.ResponseWriter, req *http.Request) {
 	lock := r.saveLock(absPath)
 	lock.Lock()
 	defer lock.Unlock()
+	root, ok = r.store.GetRoot(body.RootID, uid)
+	if !ok || root.Kind != "directory" {
+		r.writeError(w, req, http.StatusForbidden, "AUTHORIZATION_REQUIRED", "目录授权已变化，请重新授权")
+		return
+	}
+	validatedPath, _, accessErr := r.resolveAuthorizedParent(req, uid, root, relPath)
+	if accessErr != nil {
+		r.writeAccessError(w, req, accessErr)
+		return
+	}
+	if validatedPath != absPath {
+		r.writeError(w, req, http.StatusForbidden, "SESSION_TARGET_CHANGED", "创建目录目标已变化，请重试")
+		return
+	}
 	if err := createDirectoryInherited(absPath); err != nil {
 		if os.IsExist(err) {
 			r.writeError(w, req, http.StatusConflict, "TARGET_EXISTS", "文件夹或文件已存在")
@@ -990,6 +1074,10 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 	root, ok := r.store.GetRoot(rootID, uid)
 	if !ok {
 		r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "授权根不存在")
+		return
+	}
+	if accessErr := r.validateStoreVolumePath(root.AbsPath); accessErr != nil {
+		r.writeAccessError(w, req, accessErr)
 		return
 	}
 
@@ -1016,6 +1104,24 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 		if err != nil {
 			r.writeError(w, req, http.StatusForbidden, "PATH_OUTSIDE_ROOT", "授权根或路径已变化")
 			return
+		}
+		if accessErr := r.validateStoreVolumePath(absPath); accessErr != nil {
+			r.writeAccessError(w, req, accessErr)
+			return
+		}
+		if r.cfg.StoreMode {
+			// ResolveForMutation intentionally preserves the final symlink. Check its
+			// target as well so even mutation endpoints never follow it outside /volN.
+			evaluatedTarget, evalErr := filepath.EvalSymlinks(absPath)
+			if evalErr == nil {
+				if accessErr := r.validateStoreVolumePath(evaluatedTarget); accessErr != nil {
+					r.writeAccessError(w, req, accessErr)
+					return
+				}
+			} else if !os.IsNotExist(evalErr) {
+				r.writeError(w, req, http.StatusForbidden, "PATH_OUTSIDE_VOLUME", "无法确认删除目标的实际路径")
+				return
+			}
 		}
 		readable, writable, deletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
 		if err != nil || !readable || !writable {
@@ -1048,7 +1154,37 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 
 func (r *Router) listDrafts(w http.ResponseWriter, req *http.Request) {
 	uid := middleware.GetUID(req.Context())
-	r.writeJSON(w, map[string]interface{}{"items": r.store.ListDrafts(uid)})
+	records := r.store.ListDrafts(uid)
+	if !r.cfg.StoreMode {
+		// Preserve the debug/Root editor's existing recovery semantics. The store
+		// policy below is an additional volume boundary, not a behavior rewrite.
+		r.writeJSON(w, map[string]interface{}{"items": records})
+		return
+	}
+	items := make([]types.RecoveryItem, 0, len(records))
+	for _, item := range records {
+		root, ok := r.store.GetRoot(item.RootID, uid)
+		if !ok || (root.Kind == "single-file" && item.Path != "") {
+			continue
+		}
+		// A still-valid, in-volume root is required. The child ACL is checked when
+		// the file exists, but a deleted file must not make its unsaved draft vanish.
+		if _, _, accessErr := r.resolveAuthorizedPath(req, uid, root, "", false); accessErr != nil {
+			continue
+		}
+		absPath, err := pathguard.ResolveAuthorized(root.AbsPath, item.Path, rootIdentity(root))
+		if err != nil || pathguard.ValidateVolumePath(absPath) != nil {
+			continue
+		}
+		if _, statErr := os.Stat(absPath); os.IsNotExist(statErr) {
+			items = append(items, item)
+			continue
+		}
+		if _, _, accessErr := r.resolveAuthorizedPath(req, uid, root, item.Path, false); accessErr == nil {
+			items = append(items, item)
+		}
+	}
+	r.writeJSON(w, map[string]interface{}{"items": items})
 }
 
 func (r *Router) deleteDraftByIdentity(w http.ResponseWriter, req *http.Request) {

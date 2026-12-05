@@ -147,6 +147,55 @@ func TestStartupRecoveryMarksCompleteNewContentCommitted(t *testing.T) {
 	}
 }
 
+func TestRecoveryTargetPolicyLeavesRejectedOperationUntouched(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config.txt")
+	recovery := filepath.Join(dir, "recovery")
+	if err := os.Mkdir(recovery, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	journal := Journal{
+		OperationID: "save_00000000000000000000000000000007", Status: "writing",
+		OriginalHash: hashBytes([]byte("original")), NewHash: hashBytes([]byte("intended new content")),
+		BackupPath: filepath.Join(recovery, "save_00000000000000000000000000000007.backup"), TargetPath: target,
+		Device: uint64(stat.Dev), Inode: stat.Ino,
+	}
+	if err := os.WriteFile(journal.BackupPath, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("partial"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJournal(filepath.Join(recovery, journal.OperationID+".json"), journal); err != nil {
+		t.Fatal(err)
+	}
+	policy := func(string) error { return errors.New("outside allowed volumes") }
+	unresolved, err := RecoverPendingWithPolicy(recovery, policy)
+	if err == nil || len(unresolved) != 1 {
+		t.Fatalf("rejected startup recovery did not remain unresolved: %v %v", unresolved, err)
+	}
+	if data, _ := os.ReadFile(target); string(data) != "partial" {
+		t.Fatalf("rejected startup recovery changed target: %q", data)
+	}
+	if got := readJournalForTest(t, recovery, journal.OperationID); got.Status != "writing" {
+		t.Fatalf("rejected startup recovery changed journal status: %q", got.Status)
+	}
+	if _, err := RecoverOperationWithPolicy(recovery, journal.OperationID, policy); err == nil {
+		t.Fatal("explicit recovery ignored the target policy")
+	}
+	if data, _ := os.ReadFile(target); string(data) != "partial" {
+		t.Fatalf("rejected explicit recovery changed target: %q", data)
+	}
+}
+
 func TestUnsafeRecoveryFailsExplicitlyWithoutOverwritingReplacement(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "config.txt")

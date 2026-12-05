@@ -414,6 +414,13 @@ func hashFile(path string) (string, error) {
 // new content is acknowledged; partial content is restored onto the original
 // inode. Unsafe/mismatched targets remain recovery-required with their backup.
 func RecoverPending(recoveryDir string) ([]Journal, error) {
+	return RecoverPendingWithPolicy(recoveryDir, nil)
+}
+
+// RecoverPendingWithPolicy applies an optional target policy before reading or
+// writing any recovered user file. Rejected journals remain untouched and are
+// returned as unresolved for an explicitly authorized recovery flow.
+func RecoverPendingWithPolicy(recoveryDir string, allowTarget func(string) error) ([]Journal, error) {
 	journals, err := ListRecovery(recoveryDir)
 	if err != nil {
 		return nil, err
@@ -421,6 +428,13 @@ func RecoverPending(recoveryDir string) ([]Journal, error) {
 	unresolved := make([]Journal, 0)
 	var recoveryErrors []error
 	for _, journal := range journals {
+		if allowTarget != nil {
+			if err := allowTarget(journal.TargetPath); err != nil {
+				recoveryErrors = append(recoveryErrors, fmt.Errorf("%s: target rejected by recovery policy: %w", journal.OperationID, err))
+				unresolved = append(unresolved, journal)
+				continue
+			}
+		}
 		// A journal already marked recovery-required may have observed an
 		// external change. Startup may acknowledge complete states, but only an
 		// explicit authorized request may overwrite an unrecognized state.
@@ -465,6 +479,12 @@ func ListRecovery(recoveryDir string) ([]Journal, error) {
 // RecoverOperation is the explicit recovery entry used after an automatic
 // recovery could not safely run. The API authorizes TargetPath before calling.
 func RecoverOperation(recoveryDir, operationID string) (Journal, error) {
+	return RecoverOperationWithPolicy(recoveryDir, operationID, nil)
+}
+
+// RecoverOperationWithPolicy adds the same optional target policy used by
+// startup recovery to an explicit, already authorized recovery request.
+func RecoverOperationWithPolicy(recoveryDir, operationID string, allowTarget func(string) error) (Journal, error) {
 	if !validOperationID(operationID) {
 		return Journal{}, fmt.Errorf("invalid recovery operation ID")
 	}
@@ -476,6 +496,11 @@ func RecoverOperation(recoveryDir, operationID string) (Journal, error) {
 	var journal Journal
 	if err := json.Unmarshal(data, &journal); err != nil {
 		return Journal{}, err
+	}
+	if allowTarget != nil {
+		if err := allowTarget(journal.TargetPath); err != nil {
+			return journal, fmt.Errorf("target rejected by recovery policy: %w", err)
+		}
 	}
 	return recoverJournal(recoveryDir, journal, true)
 }

@@ -1,13 +1,34 @@
 package pathguard
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 )
+
+var volumePathPattern = regexp.MustCompile(`^/vol[0-9]+(?:/.*)?$`)
+
+// ErrOutsideVolume marks a canonical path outside fnOS data volumes.
+var ErrOutsideVolume = errors.New("path is outside fnOS data volumes")
+
+// ValidateVolumePath applies the store review boundary after EvalSymlinks.
+// Only real /volN volumes are accepted; /vol, /volume and /vol1suffix are not
+// valid substitutes. Cleaning first prevents lexical traversal from bypassing
+// the check. Internal application state is deliberately not handled here.
+func ValidateVolumePath(realPath string) error {
+	if realPath == "" || strings.ContainsRune(realPath, 0) || !filepath.IsAbs(realPath) {
+		return ErrOutsideVolume
+	}
+	if !volumePathPattern.MatchString(filepath.Clean(realPath)) {
+		return ErrOutsideVolume
+	}
+	return nil
+}
 
 // Identity is the stable filesystem identity captured when a root is granted.
 // An authorization is never silently rebound to a replacement at the same path.

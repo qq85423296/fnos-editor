@@ -97,7 +97,7 @@ func (r *Router) restoreRecovery(w http.ResponseWriter, req *http.Request) {
 		r.writeError(w, req, http.StatusForbidden, "FORBIDDEN", "恢复授权已变化")
 		return
 	}
-	journal, err := save.RecoverOperation(r.cfg.RecoveryDir(), operationID)
+	journal, err := save.RecoverOperationWithPolicy(r.cfg.RecoveryDir(), operationID, r.recoveryTargetPolicy)
 	if err != nil {
 		r.writeError(w, req, http.StatusInternalServerError, "RECOVERY_REQUIRED", "无法安全恢复，备份和日志仍保留: "+err.Error(), map[string]string{
 			"operationId": operationID,

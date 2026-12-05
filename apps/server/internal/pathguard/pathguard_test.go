@@ -6,6 +6,36 @@ import (
 	"testing"
 )
 
+func TestValidateVolumePath(t *testing.T) {
+	allowed := []string{"/vol1", "/vol1/Users/admin", "/vol2/shared/file.txt", "/vol12/nested", "/vol1/folder/../file.txt"}
+	for _, name := range allowed {
+		if err := ValidateVolumePath(name); err != nil {
+			t.Errorf("expected volume path to be allowed: %q: %v", name, err)
+		}
+	}
+	rejected := []string{"", "/", "/etc", "/etc/passwd", "/tmp", "/tmp/file.txt", "/var/apps", "/home/admin", "/vol", "/volume", "/vol1suffix/file", "/vol1/../etc/passwd", "vol1/file", "relative/file", "/vol1/file\x00.txt"}
+	for _, name := range rejected {
+		if err := ValidateVolumePath(name); err == nil {
+			t.Errorf("expected non-volume path to be rejected: %q", name)
+		}
+	}
+}
+
+func TestValidateVolumePathAfterSymlinkResolution(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(root, "system")
+	if err := os.Symlink("/etc", link); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateVolumePath(resolved); err == nil {
+		t.Fatalf("symlink resolution escaped the volume boundary: %q", resolved)
+	}
+}
+
 func TestResolveRejectsSymlinkEscape(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "root")
@@ -40,21 +70,21 @@ func TestResolveValidPath(t *testing.T) {
 }
 
 func TestResolveAbsolutePath(t *testing.T) {
-	_, err := Resolve("/vol1/1000/config", "/etc/passwd")
+	_, err := Resolve(t.TempDir(), "/etc/passwd")
 	if err == nil {
 		t.Error("expected error for absolute path")
 	}
 }
 
 func TestResolvePathTraversal(t *testing.T) {
-	_, err := Resolve("/vol1/1000/config", "../../../etc/passwd")
+	_, err := Resolve(t.TempDir(), "../../../etc/passwd")
 	if err == nil {
 		t.Error("expected error for path traversal")
 	}
 }
 
 func TestResolveNullByte(t *testing.T) {
-	_, err := Resolve("/vol1/1000/config", "file\x00.txt")
+	_, err := Resolve(t.TempDir(), "file\x00.txt")
 	if err == nil {
 		t.Error("expected error for null byte")
 	}
