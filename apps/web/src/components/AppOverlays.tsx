@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useWorkspace, hasUnsavedChanges } from '../stores/workspace';
 import { Modal } from './Modal';
 import { FileTypeIcon, Icon } from './Icon';
-import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates, getSessionStatus, applySelfUpdate, triggerSelfUpdateRestart, getSelfUpdateStatus, getCapabilities } from '../api/client';
+import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates, getSessionStatus, applySelfUpdate, triggerSelfUpdateRestart, prepareRootVariant, getSelfUpdateStatus, getCapabilities } from '../api/client';
 import { closeHostApp } from '../fnos/bridge';
 import type { FileSession, RecoveryItem, SaveRecovery, UpdateCheckResult } from '../types';
 import { APP_VERSION, STORE_BUILD } from '../version';
@@ -154,18 +154,59 @@ function SettingsPanel() {
 }
 
 function UpdatePanel() {
-  const { setOverlay, updateAvailable } = useWorkspace();
+  const { setOverlay, updateAvailable, capabilities } = useWorkspace();
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(updateAvailable);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [updateError, setUpdateError] = useState('');
   const [applyPhase, setApplyPhase] = useState<'idle' | 'running' | 'restarting'>('idle');
   const [applyMessage, setApplyMessage] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [switchBusy, setSwitchBusy] = useState('');
+  const isRootRuntime = Boolean(capabilities?.rootMode);
   useEffect(() => {
     let cancelled = false;
     void getSessionStatus().then((status) => { if (!cancelled) setIsAdmin(Boolean(status.admin)); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+  const switchToRoot = async () => {
+    if (!capabilities?.appName || !window.confirm('切换到 Root 增强模式后应用可以编辑所有路径（包括系统文件）。确定继续？')) return;
+    setSwitchBusy('正在下载 Root 增强版安装包…');
+    try {
+      const pkg = await prepareRootVariant();
+      setSwitchBusy('正在通过应用中心安装，请稍候…');
+      const resp = await fetch('/app-center/v1/download/task', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packageSourceType: 'file', path: pkg.path, appName: capabilities.appName, volumeId: 3 }),
+      });
+      if (!resp.ok) {
+        // Older app-center versions may not expose the download endpoint; guide the user.
+        setSwitchBusy('');
+        setUpdateError(`Root 包已下载到 ${pkg.path}。请到应用中心 → 手动安装 → 选择该文件完成安装。`);
+        return;
+      }
+      await resp.json();
+      setSwitchBusy('已提交安装任务，应用将自动重启进入 Root 模式…');
+      // Poll for restart: when capabilities change to rootMode, reload.
+      const deadline = Date.now() + 180_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        try {
+          const caps = await getCapabilities();
+          if (caps.rootMode) {
+            window.location.reload();
+            return;
+          }
+        } catch { /* still restarting */ }
+      }
+      setSwitchBusy('');
+      setUpdateError('安装超时：请到应用中心确认 Root 增强版的安装状态');
+    } catch (err) {
+      setSwitchBusy('');
+      setUpdateError(String(err));
+    }
+  };
   const runUpdateCheck = async () => {
     setUpdateLoading(true);
     setUpdateError('');
@@ -320,6 +361,18 @@ function UpdatePanel() {
         </div>
         {updateResult.available && !isAdmin && <small>在线更新需要管理员账号</small>}
         {updateResult.available && <small>更新完成后应用会自动重启；如未自动启动，请到飞牛应用中心点击启动</small>}
+      </div>}
+      {!applying && <div className="root-mode-section" style={{ borderTop: '1px solid var(--border)', marginTop: 14, paddingTop: 12 }}>
+        <div className="setting-row" style={{ border: 'none', padding: 0 }}>
+          <div>
+            <strong>运行模式：{isRootRuntime ? 'Root 增强' : '标准'}</strong>
+            <span>{isRootRuntime ? '可编辑全部路径，已启用 Root 权限' : '仅可访问 /volN 数据卷内已授权目录'}</span>
+          </div>
+          {!isRootRuntime && isAdmin && <button className="button secondary" onClick={() => void switchToRoot()} disabled={Boolean(switchBusy)}>切换 Root 模式</button>}
+          {!isRootRuntime && !isAdmin && <button className="button secondary" disabled title="需要管理员账号">切换 Root 模式</button>}
+        </div>
+        {switchBusy && <small style={{ display: 'block', marginTop: 6, color: 'var(--accent)' }}>{switchBusy}</small>}
+        {!isRootRuntime && <small style={{ display: 'block', marginTop: 4 }}>切换需下载 Root 增强版安装包并通过应用中心安装，数据与授权完全保留</small>}
       </div>}
     </div>
   </Modal>;

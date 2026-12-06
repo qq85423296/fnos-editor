@@ -111,6 +111,10 @@ export async function triggerSelfUpdateRestart(): Promise<{ triggered: boolean }
   return request('POST', '/updates/apply/restart', { requestId: generateRequestId() });
 }
 
+export async function prepareRootVariant(): Promise<{ path: string; version: string; size: number }> {
+  return request('POST', '/updates/prepare-root', { requestId: generateRequestId() });
+}
+
 export async function getSelfUpdateStatus(): Promise<{ phase: string; version?: string; error?: string; downloaded?: number; total?: number }> {
   return request('GET', '/updates/apply/status');
 }
