@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,11 +34,13 @@ type PackageRef struct {
 
 // Progress is the user-visible state of an in-flight self update.
 type Progress struct {
-	Phase     string    `json:"phase"` // idle, downloading, verifying, installing, restarting, done, failed
-	Version   string    `json:"version,omitempty"`
-	Error     string    `json:"error,omitempty"`
-	StartedAt time.Time `json:"startedAt,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt,omitempty"`
+	Phase      string    `json:"phase"` // idle, downloading, verifying, installing, restarting, done, failed
+	Version    string    `json:"version,omitempty"`
+	Error      string    `json:"error,omitempty"`
+	Downloaded int64     `json:"downloaded,omitempty"` // bytes received in the active download
+	Total      int64     `json:"total,omitempty"`      // expected package size in bytes
+	StartedAt  time.Time `json:"startedAt,omitempty"`
+	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 }
 
 // Target describes where the application installs itself.
@@ -59,8 +62,10 @@ type Manager struct {
 	target Target
 	client *http.Client
 
-	mu       sync.Mutex
-	progress Progress
+	mu         sync.Mutex
+	progress   Progress
+	downloaded atomic.Int64
+	total      atomic.Int64
 }
 
 // CurrentArch maps the Go runtime to the manifest platform tag.
@@ -81,11 +86,17 @@ func NewManager(target Target) *Manager {
 	}
 }
 
-// Progress returns the current update state.
+// Progress returns the current update state. Byte counters are only exposed
+// while a download is active so stale numbers never leak into other phases.
 func (m *Manager) Progress() Progress {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.progress
+	p := m.progress
+	m.mu.Unlock()
+	if p.Phase == "downloading" {
+		p.Downloaded = m.downloaded.Load()
+		p.Total = m.total.Load()
+	}
+	return p
 }
 
 func (m *Manager) setPhase(phase, version, errMsg string) {
@@ -225,8 +236,16 @@ func (m *Manager) downloadOne(ctx context.Context, raw string, ref PackageRef) (
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, fmt.Errorf("HTTP %s", resp.Status)
 	}
-	reader := io.LimitReader(resp.Body, maxPackageBytes+1)
-	data, err := io.ReadAll(reader)
+	// Report download progress: prefer the authoritative Content-Length and
+	// fall back to the size published in the update metadata.
+	total := resp.ContentLength
+	if total <= 0 {
+		total = ref.Size
+	}
+	m.total.Store(total)
+	m.downloaded.Store(0)
+	body := io.LimitReader(&countingReader{reader: resp.Body, manager: m}, maxPackageBytes+1)
+	data, err := io.ReadAll(body)
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +258,20 @@ func (m *Manager) downloadOne(ctx context.Context, raw string, ref PackageRef) (
 		return nil, fmt.Errorf("SHA256 不匹配（期望 %s，实际 %s）", shorten(ref.SHA256), shorten(actual))
 	}
 	return data, nil
+}
+
+// countingReader feeds live byte counts into the manager's progress state.
+type countingReader struct {
+	reader  io.Reader
+	manager *Manager
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.reader.Read(p)
+	if n > 0 {
+		c.manager.downloaded.Add(int64(n))
+	}
+	return n, err
 }
 
 func shorten(hash string) string {

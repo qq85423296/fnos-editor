@@ -102,7 +102,7 @@ export async function applySelfUpdate(): Promise<{ started: boolean; version: st
   return request('POST', '/updates/apply', { requestId: generateRequestId() });
 }
 
-export async function getSelfUpdateStatus(): Promise<{ phase: string; version?: string; error?: string }> {
+export async function getSelfUpdateStatus(): Promise<{ phase: string; version?: string; error?: string; downloaded?: number; total?: number }> {
   return request('GET', '/updates/apply/status');
 }
 

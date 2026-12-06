@@ -7,9 +7,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 )
 
 func buildTestFPK(t *testing.T, appName, version, platform string, server []byte, ui map[string]string) []byte {
@@ -212,6 +216,79 @@ func TestCurrentArch(t *testing.T) {
 	arch := CurrentArch()
 	if arch != "x86" && arch != "arm" {
 		t.Fatalf("unexpected arch %q", arch)
+	}
+}
+
+func TestDownloadProgressIsReported(t *testing.T) {
+	payload := make([]byte, 512*1024)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	digest := sha256.Sum256(payload)
+	ref := PackageRef{
+		Size:   int64(len(payload)),
+		SHA256: hex.EncodeToString(digest[:]),
+	}
+	// Serve the payload slowly in flushed chunks so mid-download progress is
+	// observable through the manager's status.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		const chunk = 4096
+		for i := 0; i < len(payload); i += chunk {
+			end := i + chunk
+			if end > len(payload) {
+				end = len(payload)
+			}
+			_, _ = w.Write(payload[i:end])
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}))
+	t.Cleanup(server.Close)
+	ref.URL = server.URL
+
+	manager := NewManager(testTarget(t))
+	manager.mu.Lock()
+	manager.progress = Progress{Phase: "downloading"}
+	manager.mu.Unlock()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := manager.downloadOne(context.Background(), ref.URL, ref)
+		done <- err
+	}()
+
+	sawPartial := false
+	sawTotal := false
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("download failed: %v", err)
+			}
+			if !sawPartial {
+				t.Fatal("download progress was never visible mid-download")
+			}
+			if !sawTotal {
+				t.Fatal("expected package size was never reported")
+			}
+			return
+		default:
+		}
+		progress := manager.Progress()
+		if progress.Total == int64(len(payload)) {
+			sawTotal = true
+			if progress.Downloaded > 0 && progress.Downloaded < progress.Total {
+				sawPartial = true
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("download did not finish in time")
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 }
 

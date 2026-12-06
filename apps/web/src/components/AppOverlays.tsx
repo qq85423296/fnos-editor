@@ -215,11 +215,30 @@ function UpdatePanel() {
     try {
       const started = await applySelfUpdate();
       setApplyMessage(`正在更新到 ${started.version}…`);
+      const fmtMB = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+      const fmtSpeed = (bytesPerSecond: number) => `${Math.max(1, Math.round(bytesPerSecond / 1024))}KB/s`;
+      let lastBytes = 0;
+      let lastTime = Date.now();
+      let speed = 0;
       const deadline = Date.now() + 10 * 60_000;
       while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 500));
         const status = await getSelfUpdateStatus();
-        setApplyMessage(phaseText(status.phase) + (status.error ? `：${status.error}` : ''));
+        if (status.phase === 'downloading' && status.total) {
+          const now = Date.now();
+          const downloaded = status.downloaded ?? 0;
+          if (downloaded > lastBytes && now > lastTime) {
+            speed = (downloaded - lastBytes) / ((now - lastTime) / 1000);
+            lastBytes = downloaded;
+            lastTime = now;
+          }
+          const percent = Math.min(100, Math.round((downloaded / status.total) * 100));
+          const detail = [` ${percent}%（${fmtMB(downloaded)}/${fmtMB(status.total)}`];
+          if (speed > 0) detail.push(`，${fmtSpeed(speed)}`);
+          setApplyMessage(`正在下载更新包${detail.join('')}）`);
+        } else {
+          setApplyMessage(phaseText(status.phase) + (status.error ? `：${status.error}` : ''));
+        }
         if (status.phase === 'failed') {
           setApplyPhase('idle');
           setUpdateError(status.error || '更新失败');
