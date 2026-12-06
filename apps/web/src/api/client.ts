@@ -2,7 +2,6 @@ import type {
   CreateFileRequest,
   Draft,
   Entry,
-  ErrorResponse,
   FileSession,
   PlatformCapabilities,
   ResolveRootRequest,
@@ -66,8 +65,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new APIClientError('AUTH_REQUIRED', '飞牛登录已失效，请重新登录', generateRequestId());
   }
   if (!resp.ok) {
-    const err = data as ErrorResponse;
-    throw new APIClientError(err.error.code, err.error.message, err.error.requestId, err.error.details);
+    // Gateways and proxies may answer with plain-text or HTML error pages;
+    // never assume the JSON error envelope is present.
+    const envelope = data as { error?: { code?: string; message?: string; requestId?: string; details?: Record<string, string> } } | string | null;
+    const apiError = envelope && typeof envelope === 'object' ? envelope.error : undefined;
+    if (apiError?.code) {
+      throw new APIClientError(apiError.code, apiError.message || '请求失败', apiError.requestId || generateRequestId(), apiError.details);
+    }
+    throw new APIClientError(`HTTP_${resp.status}`, `请求失败（HTTP ${resp.status}）`, generateRequestId());
   }
   return (data as { data: T }).data;
 }

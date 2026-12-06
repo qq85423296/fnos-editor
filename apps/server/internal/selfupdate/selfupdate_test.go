@@ -292,6 +292,69 @@ func TestDownloadProgressIsReported(t *testing.T) {
 	}
 }
 
+func TestGiteeMirrorIsPreferred(t *testing.T) {
+	payload := []byte("gitee-mirror-package")
+	digest := sha256.Sum256(payload)
+	ref := PackageRef{
+		Size:   int64(len(payload)),
+		SHA256: hex.EncodeToString(digest[:]),
+	}
+	giteeHits := 0
+	primaryHits := 0
+	gitee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		giteeHits++
+		w.Write(payload)
+	}))
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		primaryHits++
+		w.Write([]byte("wrong-source"))
+	}))
+	t.Cleanup(gitee.Close)
+	t.Cleanup(primary.Close)
+	ref.Gitee = gitee.URL
+	ref.URL = primary.URL
+
+	manager := NewManager(testTarget(t))
+	data, err := manager.download(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("download failed: %v", err)
+	}
+	if string(data) != string(payload) {
+		t.Fatalf("package must come from the gitee mirror, got %q", data)
+	}
+	if giteeHits != 1 || primaryHits != 0 {
+		t.Fatalf("gitee must be tried first: gitee=%d primary=%d", giteeHits, primaryHits)
+	}
+}
+
+func TestGiteeFailureFallsBackToPrimary(t *testing.T) {
+	payload := []byte("primary-package")
+	digest := sha256.Sum256(payload)
+	ref := PackageRef{
+		Size:   int64(len(payload)),
+		SHA256: hex.EncodeToString(digest[:]),
+	}
+	gitee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.NotFound(w, nil)
+	}))
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(payload)
+	}))
+	t.Cleanup(gitee.Close)
+	t.Cleanup(primary.Close)
+	ref.Gitee = gitee.URL
+	ref.URL = primary.URL
+
+	manager := NewManager(testTarget(t))
+	data, err := manager.download(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("download failed: %v", err)
+	}
+	if string(data) != string(payload) {
+		t.Fatalf("fallback package mismatch, got %q", data)
+	}
+}
+
 func TestShorten(t *testing.T) {
 	digest := sha256.Sum256([]byte("x"))
 	if shorten(hex.EncodeToString(digest[:])) == hex.EncodeToString(digest[:]) {

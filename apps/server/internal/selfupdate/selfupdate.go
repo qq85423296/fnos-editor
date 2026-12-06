@@ -27,7 +27,9 @@ const (
 
 // PackageRef is the download descriptor published in update/latest.json.
 type PackageRef struct {
-	URL    string `json:"url"`
+	URL string `json:"url"`
+	// Gitee is an optional preferred mirror for fast downloads in China.
+	Gitee  string `json:"gitee,omitempty"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 }
@@ -134,6 +136,11 @@ func (m *Manager) Apply(ref PackageRef, version string) error {
 	if err := validatePackageURL(ref.URL); err != nil {
 		return err
 	}
+	if ref.Gitee != "" {
+		if err := validatePackageURL(ref.Gitee); err != nil {
+			return err
+		}
+	}
 	if ref.SHA256 == "" {
 		return errors.New("更新源缺少 SHA256 校验值")
 	}
@@ -169,7 +176,9 @@ func (m *Manager) run(ctx context.Context, ref PackageRef, version string) error
 	}
 	m.setPhase("done", version, "")
 	// Give the HTTP response time to flush before the process exits.
-	time.Sleep(800 * time.Millisecond)
+	// Keep the "done" phase visible long enough for 500ms status polls to
+	// observe it before the process exits.
+	time.Sleep(2500 * time.Millisecond)
 	os.Exit(0)
 	return nil
 }
@@ -196,10 +205,14 @@ func validatePackageURL(raw string) error {
 	return fmt.Errorf("更新包地址必须使用 HTTPS")
 }
 
-// download fetches the package, preferring GitHub accelerator mirrors for
-// github.com URLs and falling back to a direct connection.
+// download fetches the package. The Gitee mirror is preferred when published;
+// GitHub URLs additionally try accelerator mirrors before a direct connection.
 func (m *Manager) download(ctx context.Context, ref PackageRef) ([]byte, error) {
-	candidates := []string{ref.URL}
+	candidates := make([]string, 0, 6)
+	if ref.Gitee != "" {
+		candidates = append(candidates, ref.Gitee)
+	}
+	candidates = append(candidates, ref.URL)
 	if isGitHubDownload(ref.URL) {
 		for _, prefix := range []string{"https://ghfast.top/", "https://ghproxy.net/", "https://gh-proxy.com/"} {
 			candidates = append(candidates, prefix+ref.URL)

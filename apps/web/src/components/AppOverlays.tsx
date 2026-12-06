@@ -186,7 +186,7 @@ function UpdatePanel() {
       default: return phase;
     }
   };
-  const waitForRestart = async (targetVersion: string) => {
+  const waitForRestart = async (previousVersion: string) => {
     setApplyPhase('restarting');
     setApplyMessage('等待服务重启完成…');
     const deadline = Date.now() + 90_000;
@@ -194,9 +194,12 @@ function UpdatePanel() {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       try {
         const caps = await getCapabilities();
-        if (caps.version === targetVersion) {
-          setApplyMessage(`已更新到 ${targetVersion}，正在刷新页面…`);
-          try { sessionStorage.setItem('fnos-editor-updated-to', targetVersion); } catch { /* storage unavailable */ }
+        if (caps.version !== previousVersion) {
+          // Any version change means the update was installed; the metadata
+          // cache may have served a slightly older release than expected.
+          const installed = caps.version;
+          setApplyMessage(`已更新到 ${installed}，正在刷新页面…`);
+          try { sessionStorage.setItem('fnos-editor-updated-to', installed); } catch { /* storage unavailable */ }
           await new Promise((resolve) => setTimeout(resolve, 800));
           window.location.reload();
           return;
@@ -220,10 +223,29 @@ function UpdatePanel() {
       let lastBytes = 0;
       let lastTime = Date.now();
       let speed = 0;
+      let consecutiveFailures = 0;
       const deadline = Date.now() + 10 * 60_000;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        const status = await getSelfUpdateStatus();
+        let status;
+        try {
+          status = await getSelfUpdateStatus();
+          consecutiveFailures = 0;
+        } catch {
+          // The backend becomes unreachable while it restarts; tolerate the
+          // window instead of surfacing a transport error as a failure.
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= 3) {
+            await waitForRestart(APP_VERSION);
+            return;
+          }
+          continue;
+        }
+        if (!status.phase || status.phase === 'idle') {
+          // A fresh backend state means the service already restarted.
+          await waitForRestart(APP_VERSION);
+          return;
+        }
         if (status.phase === 'downloading' && status.total) {
           const now = Date.now();
           const downloaded = status.downloaded ?? 0;
@@ -245,7 +267,7 @@ function UpdatePanel() {
           return;
         }
         if (status.phase === 'restarting' || status.phase === 'done') {
-          await waitForRestart(started.version);
+          await waitForRestart(APP_VERSION);
           return;
         }
       }
