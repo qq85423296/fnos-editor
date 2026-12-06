@@ -76,7 +76,9 @@ const createdEntries = [];
 let staleRootPending = process.env.POC_STALE_ROOT === '1';
 const api = (url, method, postData) => {
   if (url.includes('/session/status') && method === 'GET') return { authenticated: true, uid: 1000, checkedAt: new Date().toISOString() };
-  if (url.includes('/updates/check') && method === 'GET') return { currentVersion: '0.13.22', latest: { version: '0.13.22', releasedAt: '2026-12-06', notes: ['目录授权改为系统授权核验，文件关联不再展开父目录'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
+  if (url.includes('/updates/check') && method === 'GET') return process.env.POC_UPDATE_BADGE === '1'
+    ? { currentVersion: '0.13.32', latest: { version: '9.9.9', releasedAt: '2026-12-06', notes: ['红点回归测试'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: true, installSupported: true, installReason: '支持应用内一键更新', source: 'github-static-json', checkedAt: new Date().toISOString() }
+    : { currentVersion: '0.13.22', latest: { version: '0.13.22', releasedAt: '2026-12-06', notes: ['目录授权改为系统授权核验，文件关联不再展开父目录'], changelogUrl: 'https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md', releaseUrl: 'https://github.com/qq85423296/fnos-editor/releases', packages: {} }, available: false, installSupported: false, installReason: '自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收', source: 'github-static-json', checkedAt: new Date().toISOString() };
   if (url.endsWith('/platform/capabilities')) {
     if (process.env.POC_AUTH_EXPIRED === '1') return { __body: 'invalid token' };
     return { version: '0.2.1', thresholds: { editMax: 5242880, safeModeMax: 20971520 }, encodings: ['UTF-8'], features: { markdown: true, history: false, collaboration: false } };
@@ -214,6 +216,17 @@ if (process.env.POC_AUTH_EXPIRED === '1') {
   process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
 }
 checks.push({ name: '文件关联自动打开', passed: initial.result.value.editor.includes(process.env.POC_DISMISS_NOTICE === '1' ? 'enabled: true' : fileName === 'app.log' ? 'ERROR' : fileName === 'crlf.txt' ? 'line1' : fileName.endsWith('.json') ? '"enabled":false' : 'enabled: false') && initial.result.value.title.includes(fileName), details: initial.result.value });
+if (process.env.POC_UPDATE_BADGE === '1') {
+  // The deep link (?path=) takes the bootstrap early-return path; the startup
+  // update check must still run and show the sidebar badge.
+  await sleep(2000);
+  const badge = await evaluate(`(()=>{const b=document.querySelector('.sidebar-update-links button.has-update');return b?{text:b.innerText.trim(),dot:!!b.querySelector('.update-dot')}:null})()`);
+  checks.push({ name: '启动自动检测红点（含工作区恢复路径）', passed: Boolean(badge?.result?.value || badge) && (badge?.result?.value || badge)?.text?.includes('9.9.9') && Boolean((badge?.result?.value || badge)?.dot), details: badge?.result?.value || badge });
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+  clearInterval(interval);
+  ws.close();
+  process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
+}
 if (process.env.POC_FRESH_ASSOC === '1') {
   // With no prior directory grant, the deep link must resolve to a strict
   // single-file root that shows exactly the associated file.

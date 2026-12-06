@@ -432,6 +432,18 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
 
   bootstrap: async () => {
     set({ status: 'bootstrapping', error: null });
+    // A self-update reloads the page when it finishes; surface the result.
+    try {
+      const updatedTo = sessionStorage.getItem('fnos-editor-updated-to');
+      if (updatedTo) {
+        sessionStorage.removeItem('fnos-editor-updated-to');
+        set({ notice: `已成功更新到 v${updatedTo}` });
+      }
+    } catch { /* storage unavailable */ }
+    // Detect new releases on every startup without blocking the editor. This
+    // must run before any early return below so a restored workspace or an
+    // associated file never skips the update notification.
+    void get().refreshUpdateStatus();
     try {
       const caps = await api.getCapabilities();
       set({ capabilities: caps });
@@ -456,16 +468,6 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
     } catch (err) {
       set({ status: 'fatal-error', error: String(err) });
     }
-    // A self-update reloads the page when it finishes; surface the result.
-    try {
-      const updatedTo = sessionStorage.getItem('fnos-editor-updated-to');
-      if (updatedTo) {
-        sessionStorage.removeItem('fnos-editor-updated-to');
-        set({ notice: `已成功更新到 v${updatedTo}` });
-      }
-    } catch { /* storage unavailable */ }
-    // Detect new releases on every startup without blocking the editor.
-    void get().refreshUpdateStatus();
   },
 
   loadRoots: async () => {

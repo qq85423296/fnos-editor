@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.33",
+  "version": "0.13.35",
   "releasedAt": "2026-12-06",
   "notes": [
-    "在线更新功能端到端验证版本",
-    "启动自动检测、下载进度与速度显示、自动重启全链路"
+    "修复启动自动检测在有已保存标签页时不触发的的问题",
+    "红点提醒在所有启动路径下可见"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.33/update/packages/fnos-editor-x86.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.33/update/packages/fnos-editor-x86.fpk",
-      "size": 5930350,
-      "sha256": "04847bf27afdf2fcd6784cace4658fd3f8a19d11c97fb60ed92f725131c39bf3"
+      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.35/update/packages/fnos-editor-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.35/update/packages/fnos-editor-x86.fpk",
+      "size": 5930604,
+      "sha256": "9ea94a9938532daca6e39a803fc384fe6693e00ff8808c3d5dda18071cd981de"
     },
     "arm": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.33/update/packages/fnos-editor-arm.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.33/update/packages/fnos-editor-arm.fpk",
-      "size": 5606033,
-      "sha256": "60a1de48eb4719d691372b174020d805ea41c093c688c8e153e6f9a577ad8963"
+      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.35/update/packages/fnos-editor-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.35/update/packages/fnos-editor-arm.fpk",
+      "size": 5605731,
+      "sha256": "047cc4701477a72a2041cf0f865d55b037ac566a72a772eaee88942c4bf3b208"
     }
   }
 }
