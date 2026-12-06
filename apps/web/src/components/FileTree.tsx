@@ -45,7 +45,7 @@ async function writeClipboard(value: string): Promise<void> {
 }
 
 export function FileTree() {
-  const { roots, currentRootId, currentPath, activeTabId, tabs, openFile, resolveRoot, removeRoot, setError, error, setOverlay, setNewEntryTarget, setNotice, loadRoots, loadEntries, directoryVersion } = useWorkspace();
+  const { roots, currentRootId, currentPath, activeTabId, tabs, openFile, resolveRoot, removeRoot, setError, error, setOverlay, setNewEntryTarget, setNotice, loadRoots, loadEntries, directoryVersion, updateAvailable } = useWorkspace();
   const [contextMenu, setContextMenu] = useState<MenuTarget | null>(null);
   const [manageRootsOpen, setManageRootsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -500,7 +500,11 @@ export function FileTree() {
       <div className="sidebar-footer">
         <button onClick={() => setManageRootsOpen(true)}><Icon name="shield" size={15} /><span>管理授权目录</span><Icon name="chevron" size={13} /></button>
         <div className="sidebar-update-links">
-          <button onClick={() => setOverlay('updates')} aria-label="左下角检查更新" title="检查 GitHub 更新"><Icon name="download" size={13} /><span>检查更新</span></button>
+          <button onClick={() => setOverlay('updates')} aria-label={updateAvailable ? `有新版本 v${updateAvailable.latest.version}，点击查看` : '左下角检查更新'} title={updateAvailable ? `发现新版本 v${updateAvailable.latest.version}` : '检查 GitHub 更新'} className={updateAvailable ? 'has-update' : ''}>
+            <Icon name={updateAvailable ? 'refresh' : 'download'} size={13} />
+            <span>{updateAvailable ? `新版本 v${updateAvailable.latest.version}` : '检查更新'}</span>
+            {updateAvailable && <i className="update-dot" aria-hidden="true" />}
+          </button>
           <a href="https://github.com/qq85423296/fnos-editor" target="_blank" rel="noreferrer" aria-label="打开 GitHub 仓库" title="https://github.com/qq85423296/fnos-editor"><Icon name="external" size={13} /><span>GitHub</span></a>
           <span className="sidebar-version">v{APP_VERSION}</span>
         </div>

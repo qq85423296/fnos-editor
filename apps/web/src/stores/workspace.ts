@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { FileSession, Root, Entry, PlatformCapabilities } from '../types';
+import type { FileSession, Root, Entry, PlatformCapabilities, UpdateCheckResult } from '../types';
 import * as api from '../api/client';
 import { authorizeFile } from '../fnos/bridge';
 
@@ -213,6 +213,7 @@ interface WorkspaceState {
   connection: 'online' | 'offline';
   error: string | null;
   notice: string | null;
+  updateAvailable: UpdateCheckResult | null;
   overlay: OverlayKind;
   newEntryTarget: { rootId: string; directoryPath: string } | null;
   directoryVersion: number;
@@ -259,6 +260,7 @@ interface WorkspaceActions {
   scheduleDraft: (tabId: string, content: string) => void;
   setError: (error: string | null) => void;
   setNotice: (message: string | null) => void;
+  refreshUpdateStatus: () => Promise<void>;
 }
 
 function restoredTabFromFresh(saved: PersistedTab, fresh: FileSession): FileTab {
@@ -423,6 +425,7 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
   connection: persistedWorkspace?.connection ?? 'online',
   error: null,
   notice: null,
+  updateAvailable: null,
   overlay: null,
   newEntryTarget: null,
   directoryVersion: 0,
@@ -461,6 +464,8 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
         set({ notice: `已成功更新到 v${updatedTo}` });
       }
     } catch { /* storage unavailable */ }
+    // Detect new releases on every startup without blocking the editor.
+    void get().refreshUpdateStatus();
   },
 
   loadRoots: async () => {
@@ -1239,6 +1244,15 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
   setConnection: (online) => set({ connection: online ? 'online' : 'offline' }),
   setError: (error) => set({ error, ...(error ? { notice: null } : {}) }),
   setNotice: (notice) => set({ notice, error: null }),
+  refreshUpdateStatus: async () => {
+    // Startup update detection is best-effort; failures keep the badge hidden.
+    try {
+      const result = await api.checkUpdates();
+      set({ updateAvailable: result.available ? result : null });
+    } catch {
+      // Offline or rate-limited: the manual check button remains available.
+    }
+  },
 }));
 
 useWorkspace.subscribe((state, previous) => {

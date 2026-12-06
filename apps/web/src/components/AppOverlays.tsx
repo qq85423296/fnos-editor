@@ -152,8 +152,8 @@ function SettingsPanel() {
 }
 
 function UpdatePanel() {
-  const { setOverlay } = useWorkspace();
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const { setOverlay, updateAvailable } = useWorkspace();
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(updateAvailable);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [updateError, setUpdateError] = useState('');
   const [applyPhase, setApplyPhase] = useState<'idle' | 'running' | 'restarting'>('idle');

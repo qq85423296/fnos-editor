@@ -1,22 +1,21 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.29",
+  "version": "0.13.30",
   "releasedAt": "2026-12-06",
   "notes": [
-    "更新完成后自动显示成功提示",
-    "自更新全链路稳定性优化",
-    "本次为在线更新发布验证版本"
+    "启动时自动检测新版本，左下角红点提醒并可一键更新",
+    "打开更新弹窗直接显示检测结果，无需手动检查"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.29/update/packages/fnos-editor-x86.fpk",
-      "sha256": "76c0bc3785b9c4dc0692a68cdfbcf700c0667d5bc013191df3480751cf27d62b"
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.30/update/packages/fnos-editor-x86.fpk",
+      "sha256": "b48a3941608da15712a25b1cfecb0c47d617b208adf0bf26f8b0e8b92785ed8c"
     },
     "arm": {
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.29/update/packages/fnos-editor-arm.fpk",
-      "sha256": "941ea076d046aba71033b045fd5f9558d78af3b07d3c0dbc0e5dd6d6cbe74cdc"
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.30/update/packages/fnos-editor-arm.fpk",
+      "sha256": "16d7264592fc8880c437e9838a10828fd271caf7b630008ebc6f628bce64370c"
     }
   }
 }
