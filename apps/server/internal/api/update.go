@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/fnos-editor/server/internal/selfupdate"
 )
@@ -60,8 +62,44 @@ func (r *Router) applyUpdate(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
-// triggerRestart starts the helper restart for an update that finished
-// installing (the frontend fallback when the app-center restart is unavailable).
+// prepareRootVariant downloads the root variant FPK and saves it to a NAS path
+// so the frontend can trigger an app-center installation.
+func (r *Router) prepareRootVariant(w http.ResponseWriter, req *http.Request) {
+	// Read the root variant metadata from the update source.
+	result, err := r.updates.Check(req.Context())
+	if err != nil {
+		r.writeError(w, req, http.StatusBadGateway, "UPDATE_CHECK_FAILED", "更新检测失败: "+err.Error())
+		return
+	}
+	rootVariant, ok := result.Latest.Packages["root-"+selfupdate.CurrentArch()]
+	if !ok || len(rootVariant) == 0 {
+		r.writeError(w, req, http.StatusNotFound, "ROOT_VARIANT_UNAVAILABLE", "更新源没有 Root 增强版安装包")
+		return
+	}
+	var ref selfupdate.PackageRef
+	if err := json.Unmarshal(rootVariant, &ref); err != nil || ref.URL == "" {
+		r.writeError(w, req, http.StatusBadGateway, "ROOT_VARIANT_METADATA_INVALID", "Root 增强版信息无效")
+		return
+	}
+
+	// Download to the app's var directory.
+	dest := filepath.Join(r.cfg.PkgVar, "root-variant.fpk")
+	data, err := selfupdate.DownloadForSwitch(req.Context(), ref)
+	if err != nil {
+		r.writeError(w, req, http.StatusInternalServerError, "ROOT_VARIANT_DOWNLOAD_FAILED", "下载 Root 增强版失败: "+err.Error())
+		return
+	}
+	if err := os.WriteFile(dest, data, 0o644); err != nil {
+		r.writeError(w, req, http.StatusInternalServerError, "ROOT_VARIANT_SAVE_FAILED", "保存安装包失败: "+err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	r.writeJSON(w, map[string]interface{}{
+		"path":    dest,
+		"version": result.Latest.Version,
+		"size":    len(data),
+	})
+}
 func (r *Router) triggerRestart(w http.ResponseWriter, req *http.Request) {
 	if err := r.selfUpdate.TriggerRestart(); err != nil {
 		r.writeError(w, req, http.StatusConflict, "NO_PENDING_RESTART", err.Error())

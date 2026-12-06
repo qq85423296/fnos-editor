@@ -304,7 +304,7 @@ function UpdatePanel() {
     }
   };
   const applying = applyPhase !== 'idle';
-  return <Modal title="应用更新" subtitle={`当前版本 ${APP_VERSION} · 通过 GitHub 获取新版本和更新日志`} onClose={() => { if (!applying) setOverlay(null); }} size="small">
+  return <Modal title="应用更新" subtitle={`当前版本 ${APP_VERSION} · 在线检查与一键更新`} onClose={() => { if (!applying) setOverlay(null); }} size="small">
     <div className="update-standalone">
       <div className="setting-row"><div><strong>当前版本 {APP_VERSION}</strong><span>检查 GitHub 最新版本</span></div><button className="button primary" onClick={() => void runUpdateCheck()} disabled={updateLoading || applying}>{updateLoading ? '检查中…' : '检查更新'}</button></div>
       {updateError && <p className="update-error" role="alert">{updateError}</p>}

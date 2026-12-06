@@ -209,6 +209,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /app/{appname}/api/v1/updates/apply", r.adminOnly(r.applyUpdate))
 	mux.HandleFunc("GET /app/{appname}/api/v1/updates/apply/status", r.updateApplyStatus)
 	mux.HandleFunc("POST /app/{appname}/api/v1/updates/apply/restart", r.adminOnly(r.triggerRestart))
+	mux.HandleFunc("POST /app/{appname}/api/v1/updates/prepare-root", r.adminOnly(r.prepareRootVariant))
 	mux.HandleFunc("GET /app/{appname}/api/v1/roots", r.listRoots)
 	mux.HandleFunc("POST /app/{appname}/api/v1/roots:resolve", r.resolveRoot)
 	mux.HandleFunc("DELETE /app/{appname}/api/v1/roots/{rootId}", r.deleteRoot)

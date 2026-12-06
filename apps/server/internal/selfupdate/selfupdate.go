@@ -209,6 +209,25 @@ func (m *Manager) TriggerRestart() error {
 	return nil
 }
 
+// DownloadForSwitch downloads a package for mode switching (root variant)
+// without the Manager's progress tracking. It validates SHA256 like a normal
+// download and returns the raw package bytes.
+func DownloadForSwitch(ctx context.Context, ref PackageRef) ([]byte, error) {
+	if err := validatePackageURL(ref.URL); err != nil {
+		return nil, err
+	}
+	if ref.Gitee != "" {
+		if err := validatePackageURL(ref.Gitee); err != nil {
+			return nil, err
+		}
+	}
+	if ref.SHA256 == "" {
+		return nil, errors.New("缺少 SHA256 校验值")
+	}
+	manager := &Manager{client: &http.Client{Timeout: downloadTimeout}}
+	return manager.download(ctx, ref)
+}
+
 // validatePackageURL allows HTTPS everywhere and plain HTTP only for
 // loopback test sources, mirroring the update-check policy.
 func validatePackageURL(raw string) error {

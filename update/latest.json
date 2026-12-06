@@ -1,26 +1,34 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.40",
+  "version": "0.13.41",
   "releasedAt": "2026-12-06",
   "notes": [
-    "更新前提示：如应用未自动启动，请到应用中心点击启动",
-    "Root 增强模式在在线更新后自动保留",
-    "已是最新版本时不再显示更新说明"
+    "更新弹窗支持一键切换 Root 增强模式",
+    "已是最新版本时不再显示更新说明",
+    "更新完成后通过应用中心重启，状态跟踪一致"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-x86.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-x86.fpk",
-      "size": 5933892,
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.41/update/packages/fnos-editor-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.41/update/packages/fnos-editor-x86.fpk",
       "sha256": "0c20cbd4ac1da45a7fe20e955f6ee236a106df5a601b732beb678b9624b8c769"
     },
     "arm": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-arm.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-arm.fpk",
-      "size": 5609006,
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.41/update/packages/fnos-editor-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.41/update/packages/fnos-editor-arm.fpk",
       "sha256": "32bb7941a5f516e788bba42f2d7b6d7695d5d1bf46d4e0c868b24484a7875dd8"
+    },
+    "root-x86": {
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.41/update/packages/fnos-editor-root-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.41/update/packages/fnos-editor-root-x86.fpk",
+      "sha256": "bd7b78d6ed523df254ad0e95eb9705ea7c773ed871fa47310b0436bd1695e235"
+    },
+    "root-arm": {
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.41/update/packages/fnos-editor-root-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.41/update/packages/fnos-editor-root-arm.fpk",
+      "sha256": "91a18ed33f590e3c4ed914e0f1fd01b91c193f56f7824453308864a96297b354"
     }
   }
 }
