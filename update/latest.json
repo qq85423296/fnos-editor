@@ -11,13 +11,13 @@
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-x86.fpk",
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-x86.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-x86.fpk",
       "size": 5933892,
       "sha256": "0c20cbd4ac1da45a7fe20e955f6ee236a106df5a601b732beb678b9624b8c769"
     },
     "arm": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-arm.fpk",
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-arm.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-arm.fpk",
       "size": 5609006,
       "sha256": "32bb7941a5f516e788bba42f2d7b6d7695d5d1bf46d4e0c868b24484a7875dd8"
