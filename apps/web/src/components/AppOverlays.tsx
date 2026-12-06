@@ -319,6 +319,7 @@ function UpdatePanel() {
           {updateResult.available && updateResult.latest.releaseUrl && <a className="button secondary" href={updateResult.latest.releaseUrl} target="_blank" rel="noreferrer">下载页面</a>}
         </div>
         {updateResult.available && !isAdmin && <small>在线更新需要管理员账号</small>}
+        {updateResult.available && <small>更新完成后应用会自动重启；如未自动启动，请到飞牛应用中心点击启动</small>}
       </div>}
     </div>
   </Modal>;

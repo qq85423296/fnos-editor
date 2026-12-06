@@ -1,25 +1,26 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.39",
+  "version": "0.13.40",
   "releasedAt": "2026-12-06",
   "notes": [
-    "已是最新版本时不再显示更新说明和日志链接",
-    "更新完成后通过应用中心重启，修复应用显示停止的问题"
+    "更新前提示：如应用未自动启动，请到应用中心点击启动",
+    "Root 增强模式在在线更新后自动保留",
+    "已是最新版本时不再显示更新说明"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.39/update/packages/fnos-editor-x86.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.39/update/packages/fnos-editor-x86.fpk",
-      "size": 5933467,
-      "sha256": "17f4b01973c260fba410e0573e68725df034480e81079cb1fbce52609102fba1"
+      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-x86.fpk",
+      "size": 5933892,
+      "sha256": "0c20cbd4ac1da45a7fe20e955f6ee236a106df5a601b732beb678b9624b8c769"
     },
     "arm": {
-      "gitee": "https://gitee.com/qq85423296/fnos-editor@v0.13.39",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.39/update/packages/fnos-editor-arm.fpk",
-      "size": 5608177,
-      "sha256": "e0fa17111a95d225adf1c383c3b2a8495223f9a9ce8384018ee0293a4b7da179"
+      "gitee": "https://gitee.com/qq85423296/fnos-editor/raw/v0.13.40/update/packages/fnos-editor-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.40/update/packages/fnos-editor-arm.fpk",
+      "size": 5609006,
+      "sha256": "32bb7941a5f516e788bba42f2d7b6d7695d5d1bf46d4e0c868b24484a7875dd8"
     }
   }
 }
