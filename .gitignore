@@ -54,3 +54,6 @@ coverage/
 apps/server/bin/
 100002*.jpg
 tests/poc-fixtures/link-outside.txt
+
+# Published update packages are served via jsDelivr; keep them in-repo.
+!update/packages/*.fpk
