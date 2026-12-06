@@ -137,18 +137,29 @@ bash scripts/build-signed-store.sh
 
 ## 在线更新与更新日志
 
-应用设置中的“检查更新”会读取公开仓库的静态元数据：
+应用支持两种更新方式：
+
+**应用内一键更新（推荐，管理员）**：左下角“检查更新”发现新版本后，直接点击“立即更新”。应用自动完成下载（jsDelivr CDN）→ 校验（SHA256／应用名／架构／签名信息）→ 安装 → 自动重启，全程无需更新飞牛系统。更新包发布在仓库 `update/packages/`，元数据由 `update/latest.json` 描述：
 
 ```text
-https://api.github.com/repos/qq85423296/fnos-editor/contents/update/latest.json
+https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
 ```
 
-- 比较当前版本与 GitHub 最新版本；
-- 显示发布日期和更新说明；
-- 提供完整 CHANGELOG 和 Release 下载入口；
-- 发布 GitHub Release 后，CI 自动更新 `update/latest.json`。
+**发布新版本流程**（开发者）：
 
-自动安装暂未开放。只有签名 FPK、SHA256、应用名、架构和 fnOS 安装接口全部验收后，才允许启用自动更新；不会直接安装任意 JSON 指定的文件。
+```bash
+# 1. 修改版本号后构建签名包
+bash scripts/build-signed-store.sh
+# 2. 复制双架构包到分发目录
+cp build/store/x86/fnos-editor.fpk update/packages/fnos-editor-x86.fpk
+cp build/store/arm/fnos-editor.fpk update/packages/fnos-editor-arm.fpk
+# 3. 更新 update/latest.json（version、sha256、jsDelivr tag URL）
+# 4. 提交并打 tag 推送（tag 必须包含包文件）
+git add update/ && git commit -m 'chore: release <version>'
+git tag v<version> && git push origin main v<version>
+```
+
+安全边界：更新源仅允许 HTTPS（loopback HTTP 仅测试）；下载包强制 SHA256 比对；解包后校验 manifest 应用名／版本／架构与签名信息，拒绝路径穿越；执行安装要求管理员会话。
 
 ## 目录
 
