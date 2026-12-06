@@ -3,9 +3,9 @@
   "version": "0.13.43",
   "releasedAt": "2026-12-06",
   "notes": [
-    "更新弹窗新增「切换 Root 模式」按钮（标准版一键升级为 Root 增强版）",
-    "在线更新后 Root 模式自动保留",
-    "已是最新版本时不再显示更新说明"
+    "修复更新包版本校验（标准包与 Root 包版本统一）",
+    "更新弹窗支持一键切换 Root 模式",
+    "在线更新后 Root 模式自动保留"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
@@ -13,22 +13,22 @@
     "x86": {
       "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-x86.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-x86.fpk",
-      "sha256": "c2eb60fed092928deae6bc8783c7925b2359877e4a14708d26a34177e23ef2e9"
+      "sha256": "9578b0c3dc455a21e9c696fd35150530f264f89c3fabdde98b11aa8f6dcd8f89"
     },
     "arm": {
       "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-arm.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-arm.fpk",
-      "sha256": "b112256b348660048bfa752635e3d05708ec4d2add4490ac5557f7f0db35d85f"
+      "sha256": "fc0937772f32c8c7de1cf1dee0ac4fce69f09e13761960e22ea993204a01f2dd"
     },
     "root-x86": {
       "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-root-x86.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-root-x86.fpk",
-      "sha256": "4f517a7700455bb2a8359e36a9e0bb2337b8773c111162fb50bc2e25cf15d628"
+      "sha256": "f6c894ddc705f993793ae18b795443729b65c4da8c88c23e17056be94ee8f59b"
     },
     "root-arm": {
       "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-root-arm.fpk",
       "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-root-arm.fpk",
-      "sha256": "aebb16328a2429caf787c97f5c1450a6bc78d6118ff60b38e31baf52875f9e86"
+      "sha256": "8f34fcec21984917e90d0e083eabffed35357c79fbc6153dcd06a35e944d8b8f"
     }
   }
 }
