@@ -196,6 +196,7 @@ function UpdatePanel() {
         const caps = await getCapabilities();
         if (caps.version === targetVersion) {
           setApplyMessage(`已更新到 ${targetVersion}，正在刷新页面…`);
+          try { sessionStorage.setItem('fnos-editor-updated-to', targetVersion); } catch { /* storage unavailable */ }
           await new Promise((resolve) => setTimeout(resolve, 800));
           window.location.reload();
           return;

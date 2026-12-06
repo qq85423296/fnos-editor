@@ -453,6 +453,14 @@ export const useWorkspace = create<WorkspaceState & WorkspaceActions>((set, get)
     } catch (err) {
       set({ status: 'fatal-error', error: String(err) });
     }
+    // A self-update reloads the page when it finishes; surface the result.
+    try {
+      const updatedTo = sessionStorage.getItem('fnos-editor-updated-to');
+      if (updatedTo) {
+        sessionStorage.removeItem('fnos-editor-updated-to');
+        set({ notice: `已成功更新到 v${updatedTo}` });
+      }
+    } catch { /* storage unavailable */ }
   },
 
   loadRoots: async () => {
