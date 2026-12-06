@@ -64,10 +64,11 @@ type Manager struct {
 	target Target
 	client *http.Client
 
-	mu         sync.Mutex
-	progress   Progress
-	downloaded atomic.Int64
-	total      atomic.Int64
+	mu             sync.Mutex
+	progress       Progress
+	downloaded     atomic.Int64
+	total          atomic.Int64
+	restartTrigger chan struct{}
 }
 
 // CurrentArch maps the Go runtime to the manifest platform tag.
@@ -80,11 +81,25 @@ func CurrentArch() string {
 	}
 }
 
+// Busy reports whether an update is running. The "installed" phase is busy: it
+// is waiting for the restart trigger.
+func (m *Manager) Busy() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch m.progress.Phase {
+	case "idle", "", "done", "failed":
+		return false
+	default:
+		return true
+	}
+}
+
 // NewManager creates a manager for the given install target.
 func NewManager(target Target) *Manager {
 	return &Manager{
-		target: target,
-		client: &http.Client{Timeout: downloadTimeout},
+		target:         target,
+		client:         &http.Client{Timeout: downloadTimeout},
+		restartTrigger: make(chan struct{}),
 	}
 }
 
@@ -114,19 +129,6 @@ func (m *Manager) setPhase(phase, version, errMsg string) {
 }
 
 // Busy reports whether an update is running.
-func (m *Manager) Busy() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	switch m.progress.Phase {
-	case "idle", "", "done", "failed":
-		return false
-	default:
-		return true
-	}
-}
-
-// Apply downloads and installs the referenced package asynchronously. The
-// caller keeps serving requests; the restart happens at the very end. The
 // background job deliberately uses its own context so a closed HTTP request
 // never aborts a running update.
 func (m *Manager) Apply(ref PackageRef, version string) error {
@@ -170,16 +172,40 @@ func (m *Manager) run(ctx context.Context, ref PackageRef, version string) error
 	if err := pkg.Install(m.target); err != nil {
 		return err
 	}
+	// The install is complete. Give the frontend a chance to restart through
+	// the app center's own API so its status tracking stays consistent. If
+	// nobody triggers it (page closed) the helper restarts after a short wait.
+	m.setPhase("installed", version, "")
+	select {
+	case <-m.restartTrigger:
+	case <-time.After(20 * time.Second):
+	}
 	m.setPhase("restarting", version, "")
 	if err := restartViaHelper(m.target); err != nil {
 		return fmt.Errorf("重启服务失败，请从应用中心手动重启: %w", err)
 	}
 	m.setPhase("done", version, "")
-	// Give the HTTP response time to flush before the process exits.
 	// Keep the "done" phase visible long enough for 500ms status polls to
 	// observe it before the process exits.
 	time.Sleep(2500 * time.Millisecond)
 	os.Exit(0)
+	return nil
+}
+
+// TriggerRestart lets an authorized caller (the frontend fallback path) start
+// the helper restart immediately instead of waiting for the timeout.
+func (m *Manager) TriggerRestart() error {
+	m.mu.Lock()
+	phase := m.progress.Phase
+	m.mu.Unlock()
+	if phase != "installed" {
+		return errors.New("当前没有等待重启的更新")
+	}
+	select {
+	case <-m.restartTrigger:
+	default:
+		close(m.restartTrigger)
+	}
 	return nil
 }
 

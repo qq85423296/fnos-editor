@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useWorkspace, hasUnsavedChanges } from '../stores/workspace';
 import { Modal } from './Modal';
 import { FileTypeIcon, Icon } from './Icon';
-import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates, getSessionStatus, applySelfUpdate, getSelfUpdateStatus, getCapabilities } from '../api/client';
+import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates, getSessionStatus, applySelfUpdate, triggerSelfUpdateRestart, getSelfUpdateStatus, getCapabilities } from '../api/client';
 import { closeHostApp } from '../fnos/bridge';
 import type { FileSession, RecoveryItem, SaveRecovery, UpdateCheckResult } from '../types';
 import { APP_VERSION, STORE_BUILD } from '../version';
@@ -135,9 +135,11 @@ function ExitConfirmPanel() {
 }
 
 function SettingsPanel() {
-  const { setOverlay, theme, setTheme, fontSize, setFontSize, wordWrap, setWordWrap, lineNumbers, setLineNumbers, showWhitespace, setShowWhitespace, indentSize, setIndentSize, rootMode, setRootMode } = useWorkspace();
+  const { setOverlay, theme, setTheme, fontSize, setFontSize, wordWrap, setWordWrap, lineNumbers, setLineNumbers, showWhitespace, setShowWhitespace, indentSize, setIndentSize, rootMode, setRootMode, capabilities } = useWorkspace();
+  const isRootRuntime = Boolean(capabilities?.rootMode);
   return <Modal title="编辑器设置" subtitle="设置在当前页面内立即生效" onClose={() => setOverlay(null)} size="drawer">
     <div className="settings-section">
+      <div className="setting-row"><div><strong>运行模式</strong><span>{isRootRuntime ? 'Root 增强版：可编辑全部路径（手动安装的增强包）' : '标准版：仅访问 /volN 数据卷内已授权目录'}</span></div><span className="sidebar-version">{isRootRuntime ? 'Root' : '标准'}</span></div>
       {!STORE_BUILD && <Toggle label="Root 兼容模式" description="默认开启：授权目录内的子项可读写，不逐子目录检查 ACL；关闭后恢复 UID 权限检查" checked={rootMode} onChange={() => setRootMode(!rootMode)} />}
       <Toggle label="深色主题" description="跟随当前使用环境调整亮暗界面" checked={theme === 'dark'} onChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
       <div className="setting-row"><div><strong>代码字号</strong><span>只影响代码和行号</span></div><output>{fontSize}px</output></div>
@@ -266,6 +268,29 @@ function UpdatePanel() {
           setUpdateError(status.error || '更新失败');
           return;
         }
+        if (status.phase === 'installed') {
+          // Prefer the app center's own restart so its status tracking stays
+          // consistent (self-managed restarts look "stopped" to the app center).
+          setApplyMessage('安装完成，正在通过应用中心重启…');
+          let restarted = false;
+          try {
+            const appName = (await getCapabilities()).appName;
+            if (appName) {
+              const resp = await fetch('/app-center/v1/restart', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ appName }),
+              });
+              restarted = resp.ok;
+            }
+          } catch { /* fall through to the backend trigger */ }
+          if (!restarted) {
+            try { await triggerSelfUpdateRestart(); } catch { /* helper fallback timer covers this */ }
+          }
+          await waitForRestart(APP_VERSION);
+          return;
+        }
         if (status.phase === 'restarting' || status.phase === 'done') {
           await waitForRestart(APP_VERSION);
           return;
@@ -286,14 +311,14 @@ function UpdatePanel() {
       {applying && <div className="update-result"><div className="update-summary"><strong>{applyMessage || '更新进行中…'}</strong></div></div>}
       {updateResult && !applying && <div className="update-result">
         <div className="update-summary"><strong>{updateResult.available ? `发现新版本 ${updateResult.latest.version}` : `当前已是最新版本 ${updateResult.latest.version}`}</strong><span>{updateResult.latest.releasedAt}</span></div>
-        {updateResult.latest.notes.length > 0 && <ul>{updateResult.latest.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>}
+        {updateResult.available && updateResult.latest.notes.length > 0 && <ul>{updateResult.latest.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>}
         <div className="update-actions">
           {updateResult.available && isAdmin && updateResult.installSupported && <button className="button primary" onClick={() => void runApplyUpdate()}>立即更新</button>}
           {updateResult.available && !isAdmin && <button className="button primary" disabled title="需要管理员账号执行更新">立即更新</button>}
-          <a className="button secondary" href={updateResult.latest.changelogUrl} target="_blank" rel="noreferrer">查看更新日志</a>
-          {updateResult.latest.releaseUrl && <a className="button secondary" href={updateResult.latest.releaseUrl} target="_blank" rel="noreferrer">下载页面</a>}
+          {updateResult.available && <a className="button secondary" href={updateResult.latest.changelogUrl} target="_blank" rel="noreferrer">查看更新日志</a>}
+          {updateResult.available && updateResult.latest.releaseUrl && <a className="button secondary" href={updateResult.latest.releaseUrl} target="_blank" rel="noreferrer">下载页面</a>}
         </div>
-        {!isAdmin && <small>在线更新需要管理员账号</small>}
+        {updateResult.available && !isAdmin && <small>在线更新需要管理员账号</small>}
       </div>}
     </div>
   </Modal>;

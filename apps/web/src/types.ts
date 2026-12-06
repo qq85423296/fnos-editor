@@ -152,6 +152,9 @@ export interface ErrorResponse {
 
 export interface PlatformCapabilities {
   version: string;
+  appName?: string;
+  rootMode?: boolean;
+  storeMode?: boolean;
   encodings: string[];
   thresholds: { editMax: number; safeModeMax: number };
   features: { markdown: boolean; history: boolean; collaboration: boolean };

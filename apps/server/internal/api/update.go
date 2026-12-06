@@ -60,6 +60,17 @@ func (r *Router) applyUpdate(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
+// triggerRestart starts the helper restart for an update that finished
+// installing (the frontend fallback when the app-center restart is unavailable).
+func (r *Router) triggerRestart(w http.ResponseWriter, req *http.Request) {
+	if err := r.selfUpdate.TriggerRestart(); err != nil {
+		r.writeError(w, req, http.StatusConflict, "NO_PENDING_RESTART", err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	r.writeJSON(w, map[string]bool{"triggered": true})
+}
+
 func (r *Router) updateApplyStatus(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r.writeJSON(w, r.selfUpdate.Progress())

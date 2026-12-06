@@ -208,6 +208,7 @@ func NewRouter(cfg *config.Config) http.Handler {
 	mux.HandleFunc("GET /app/{appname}/api/v1/updates/check", r.checkUpdates)
 	mux.HandleFunc("POST /app/{appname}/api/v1/updates/apply", r.adminOnly(r.applyUpdate))
 	mux.HandleFunc("GET /app/{appname}/api/v1/updates/apply/status", r.updateApplyStatus)
+	mux.HandleFunc("POST /app/{appname}/api/v1/updates/apply/restart", r.adminOnly(r.triggerRestart))
 	mux.HandleFunc("GET /app/{appname}/api/v1/roots", r.listRoots)
 	mux.HandleFunc("POST /app/{appname}/api/v1/roots:resolve", r.resolveRoot)
 	mux.HandleFunc("DELETE /app/{appname}/api/v1/roots/{rootId}", r.deleteRoot)
@@ -292,6 +293,9 @@ func (r *Router) serveUI(w http.ResponseWriter, req *http.Request) {
 func (r *Router) capabilities(w http.ResponseWriter, req *http.Request) {
 	r.writeJSON(w, map[string]interface{}{
 		"version":    r.cfg.Version,
+		"appName":    r.cfg.AppName,
+		"rootMode":   os.Getuid() == 0,
+		"storeMode":  r.cfg.StoreMode,
 		"encodings":  []string{"UTF-8", "UTF-16LE", "UTF-16BE", "GB18030"},
 		"thresholds": map[string]int64{"editMax": 5 * 1024 * 1024, "safeModeMax": 20 * 1024 * 1024},
 		"features":   map[string]bool{"markdown": true, "history": false, "collaboration": false},
