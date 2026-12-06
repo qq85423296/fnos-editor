@@ -65,6 +65,10 @@ func (r *Router) applyUpdate(w http.ResponseWriter, req *http.Request) {
 // prepareRootVariant downloads the root variant FPK and saves it to a NAS path
 // so the frontend can trigger an app-center installation.
 func (r *Router) prepareRootVariant(w http.ResponseWriter, req *http.Request) {
+	if r.cfg.StoreMode {
+		r.writeError(w, req, http.StatusForbidden, "ROOT_SWITCH_UNAVAILABLE", "商店版不提供 Root 切换")
+		return
+	}
 	// Read the root variant metadata from the update source.
 	result, err := r.updates.Check(req.Context())
 	if err != nil {

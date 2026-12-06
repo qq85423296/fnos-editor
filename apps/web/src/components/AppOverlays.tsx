@@ -362,7 +362,7 @@ function UpdatePanel() {
         {updateResult.available && !isAdmin && <small>在线更新需要管理员账号</small>}
         {updateResult.available && <small>更新完成后应用会自动重启；如未自动启动，请到飞牛应用中心点击启动</small>}
       </div>}
-      {!applying && <div className="root-mode-section" style={{ borderTop: '1px solid var(--border)', marginTop: 14, paddingTop: 12 }}>
+      {!STORE_BUILD && !applying && <div className="root-mode-section" style={{ borderTop: '1px solid var(--border)', marginTop: 14, paddingTop: 12 }}>
         <div className="setting-row" style={{ border: 'none', padding: 0 }}>
           <div>
             <strong>运行模式：{isRootRuntime ? 'Root 增强' : '标准'}</strong>
