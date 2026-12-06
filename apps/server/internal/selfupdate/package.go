@@ -276,13 +276,14 @@ func installBinary(binaryPath string, content []byte) error {
 
 // restartViaHelper spawns a detached helper that records its PID, waits for
 // the old process to exit, clears the stale socket and execs the new binary
-// with the same arguments and environment.
+// with the same arguments and environment. /bin/sh is used explicitly because
+// the fnOS application environment may not include a shell in PATH.
 func restartViaHelper(target Target) error {
 	script := fmt.Sprintf(
 		`echo $$ > %q; sleep 1; rm -f %q; exec %q -socket %q >> %q 2>&1`,
 		target.PidFile, target.Socket, target.BinaryPath, target.Socket, target.LogFile,
 	)
-	cmd := exec.Command("sh", "-c", script)
+	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.Env = os.Environ()
 	cmd.Dir = filepath.Dir(target.BinaryPath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

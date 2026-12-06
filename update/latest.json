@@ -1,18 +1,21 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.26",
+  "version": "0.13.28",
   "releasedAt": "2026-12-06",
   "notes": [
-    "应用内一键自更新：左下角检查更新后可直接安装",
-    "更新包自动校验 SHA256、应用名、架构与签名信息",
-    "安装完成后服务自动重启，无需更新飞牛系统",
-    "授权目录修复：只授权用户选择的目录",
-    "目录授权系统核验与移除授权联动"
+    "修复自更新在设备上的自动重启（使用绝对路径 shell）",
+    "应用内一键更新完整链路验证"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
-    "x86": { "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.26/update/packages/fnos-editor-x86.fpk", "size": 5922887, "sha256": "337c9290c4610492012f25b4745e88a346dc1163dbd2625ec557c70bb5477e92" },
-    "arm": { "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.26/update/packages/fnos-editor-arm.fpk", "size": 5598732, "sha256": "8e96221e41852647819db96d03f6d27eabd54c7abe25041a839da3f42a451180" }
+    "x86": {
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.28/update/packages/fnos-editor-x86.fpk",
+      "sha256": "1c6f63704a50bfceb7fe8250a45b17b57ff903b0656fd29a4407b9b727d36d28"
+    },
+    "arm": {
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.28/update/packages/fnos-editor-arm.fpk",
+      "sha256": "e63a9777f5c5a84771da30f93b412e462331ac854575b5fb0edafd3c59ac160e"
+    }
   }
 }
