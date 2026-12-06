@@ -1,3 +1,11 @@
+## 2026-12-06：0.13.32 Gitee 镜像优先与更新容错
+
+- 更新包优先从 Gitee 镜像下载（元数据 `packages.gitee` 字段，HTTPS 校验同主源），失败自动回退 jsDelivr／GitHub 镜像链；
+- 修复更新完成瞬间前端可能报 `TypeError: Cannot read properties of undefined (reading 'code')`：网络层对非 JSON 错误体兜底为 `HTTP_xxx`，更新轮询容忍重启窗口的瞬时不可达（连续 3 次失败转入等待重启）；
+- 后端退出前保持 done 状态可见 2.5 秒，500ms 轮询稳定捕获；
+- 等待重启阶段接受"任何版本变化"（修复 GitHub 元数据缓存导致装到旧版本时界面一直等目标版本而超时）；
+- 新增 Gitee 优先与回退单元测试。
+
 # 方案与原型变更记录
 
 > 日期：2026-11-24  
