@@ -1,36 +1,18 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.23",
+  "version": "0.13.26",
   "releasedAt": "2026-12-06",
   "notes": [
-    "目录授权改为系统授权核验，撤销后目录不再显示",
-    "文件关联保持严格单文件根，不再默认展开父目录",
-    "覆盖已有文件前校验目标文件自身写权限",
-    "移除授权目录时同步撤销 fnOS 系统授权",
-    "独立浏览器支持标准 openAppAuth 授权回调",
-    "TRIM_API_TOKEN 每次调用从环境读取，路径转换按官方契约传 language",
-    "启动失败写入 TRIM_TEMP_LOGFILE 并清理未就绪进程",
-    "修复审核驳回：注册包名保留点号，统一网关与图标 URL 改用连字符",
-    "补齐桌面入口图标的网关静态资源，避免图标 NOT FOUND",
-    "新增正式 FPK 路径、权限、图标、架构和签名自动验包",
-    "修复独立浏览器授权失败导致初始化中断，支持打开真实示例演示功能",
-    "新打开的文件 Tab 自动激活并滚动到可见区域",
-    "移除左下角无用说明，仅保留更新、GitHub 和版本号",
-    "多文件关闭标签改为应用内确认，保留草稿并关闭",
-    "手机 WebView 以 fnOS 网关 UID 鉴权，不再被转发 Origin 误拦截",
-    "修复未修改误报、手机跨站误判、授权目录管理与登录保活",
-    "新增非 Root 上架构建，应用名称统一为文档编辑器",
-    "更新功能从设置中移出，左下角点击打开独立应用更新弹窗",
-    "左下角固定显示检查更新、GitHub 仓库和当前版本",
-    "应用更新入口移到设置顶部，并加入工作区菜单",
-    "默认更新源使用 GitHub API raw 响应，适配更多网络环境",
-    "新增 GitHub 在线版本检测与更新日志入口",
-    "更多菜单按文件、工作区、导航分类，低频编辑操作可折叠",
-    "草稿恢复提示可关闭，旧授权目录可自动迁移"
+    "应用内一键自更新：左下角检查更新后可直接安装",
+    "更新包自动校验 SHA256、应用名、架构与签名信息",
+    "安装完成后服务自动重启，无需更新飞牛系统",
+    "授权目录修复：只授权用户选择的目录",
+    "目录授权系统核验与移除授权联动"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
-  "packages": {},
-  "installSupported": false,
-  "installReason": "自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收"
+  "packages": {
+    "x86": { "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.26/update/packages/fnos-editor-x86.fpk", "size": 5922887, "sha256": "337c9290c4610492012f25b4745e88a346dc1163dbd2625ec557c70bb5477e92" },
+    "arm": { "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.26/update/packages/fnos-editor-arm.fpk", "size": 5598732, "sha256": "8e96221e41852647819db96d03f6d27eabd54c7abe25041a839da3f42a451180" }
+  }
 }
