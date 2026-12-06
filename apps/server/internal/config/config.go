@@ -36,7 +36,7 @@ func Load() *Config {
 		APISocket:   envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		UID:         uid,
 		IsAdmin:     isAdmin,
-		Version:     "0.13.35",
+		Version:     "0.13.36",
 		StoreMode:   os.Getenv("FNOS_EDITOR_STORE") == "1",
 	}
 }
