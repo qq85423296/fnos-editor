@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useWorkspace, hasUnsavedChanges } from '../stores/workspace';
 import { Modal } from './Modal';
 import { FileTypeIcon, Icon } from './Icon';
-import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates } from '../api/client';
+import { createFileSession, listDrafts, deleteDraftByPath, listRecoveries, restoreRecovery, checkUpdates, getSessionStatus, applySelfUpdate, getSelfUpdateStatus, getCapabilities } from '../api/client';
 import { closeHostApp } from '../fnos/bridge';
 import type { FileSession, RecoveryItem, SaveRecovery, UpdateCheckResult } from '../types';
 import { APP_VERSION, STORE_BUILD } from '../version';
@@ -156,6 +156,14 @@ function UpdatePanel() {
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [updateError, setUpdateError] = useState('');
+  const [applyPhase, setApplyPhase] = useState<'idle' | 'running' | 'restarting'>('idle');
+  const [applyMessage, setApplyMessage] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void getSessionStatus().then((status) => { if (!cancelled) setIsAdmin(Boolean(status.admin)); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const runUpdateCheck = async () => {
     setUpdateLoading(true);
     setUpdateError('');
@@ -167,19 +175,83 @@ function UpdatePanel() {
       setUpdateLoading(false);
     }
   };
-  return <Modal title="应用更新" subtitle={`当前版本 ${APP_VERSION} · 通过 GitHub 获取新版本和更新日志`} onClose={() => setOverlay(null)} size="small">
+  const phaseText = (phase: string) => {
+    switch (phase) {
+      case 'downloading': return '正在下载更新包…';
+      case 'verifying': return '正在校验更新包（SHA256／签名／架构）…';
+      case 'installing': return '正在安装新版本…';
+      case 'restarting': return '正在重启服务…';
+      case 'done': return '更新完成';
+      case 'failed': return '更新失败';
+      default: return phase;
+    }
+  };
+  const waitForRestart = async (targetVersion: string) => {
+    setApplyPhase('restarting');
+    setApplyMessage('等待服务重启完成…');
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        const caps = await getCapabilities();
+        if (caps.version === targetVersion) {
+          setApplyMessage(`已更新到 ${targetVersion}，正在刷新页面…`);
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // The service is restarting; keep waiting.
+      }
+    }
+    setApplyMessage('服务重启超时，请在应用中心手动启动后刷新页面');
+  };
+  const runApplyUpdate = async () => {
+    if (!updateResult?.available) return;
+    setApplyPhase('running');
+    setApplyMessage('正在开始更新…');
+    setUpdateError('');
+    try {
+      const started = await applySelfUpdate();
+      setApplyMessage(`正在更新到 ${started.version}…`);
+      const deadline = Date.now() + 10 * 60_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const status = await getSelfUpdateStatus();
+        setApplyMessage(phaseText(status.phase) + (status.error ? `：${status.error}` : ''));
+        if (status.phase === 'failed') {
+          setApplyPhase('idle');
+          setUpdateError(status.error || '更新失败');
+          return;
+        }
+        if (status.phase === 'restarting' || status.phase === 'done') {
+          await waitForRestart(started.version);
+          return;
+        }
+      }
+      setApplyPhase('idle');
+      setUpdateError('更新超时');
+    } catch (err) {
+      setApplyPhase('idle');
+      setUpdateError(String(err));
+    }
+  };
+  const applying = applyPhase !== 'idle';
+  return <Modal title="应用更新" subtitle={`当前版本 ${APP_VERSION} · 通过 GitHub 获取新版本和更新日志`} onClose={() => { if (!applying) setOverlay(null); }} size="small">
     <div className="update-standalone">
-      <div className="setting-row"><div><strong>当前版本 {APP_VERSION}</strong><span>检查 GitHub 最新版本</span></div><button className="button primary" onClick={() => void runUpdateCheck()} disabled={updateLoading}>{updateLoading ? '检查中…' : '检查更新'}</button></div>
+      <div className="setting-row"><div><strong>当前版本 {APP_VERSION}</strong><span>检查 GitHub 最新版本</span></div><button className="button primary" onClick={() => void runUpdateCheck()} disabled={updateLoading || applying}>{updateLoading ? '检查中…' : '检查更新'}</button></div>
       {updateError && <p className="update-error" role="alert">{updateError}</p>}
-      {updateResult && <div className="update-result">
+      {applying && <div className="update-result"><div className="update-summary"><strong>{applyMessage || '更新进行中…'}</strong></div></div>}
+      {updateResult && !applying && <div className="update-result">
         <div className="update-summary"><strong>{updateResult.available ? `发现新版本 ${updateResult.latest.version}` : `当前已是最新版本 ${updateResult.latest.version}`}</strong><span>{updateResult.latest.releasedAt}</span></div>
         {updateResult.latest.notes.length > 0 && <ul>{updateResult.latest.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>}
         <div className="update-actions">
+          {updateResult.available && isAdmin && updateResult.installSupported && <button className="button primary" onClick={() => void runApplyUpdate()}>立即更新</button>}
+          {updateResult.available && !isAdmin && <button className="button primary" disabled title="需要管理员账号执行更新">立即更新</button>}
           <a className="button secondary" href={updateResult.latest.changelogUrl} target="_blank" rel="noreferrer">查看更新日志</a>
           {updateResult.latest.releaseUrl && <a className="button secondary" href={updateResult.latest.releaseUrl} target="_blank" rel="noreferrer">下载页面</a>}
-          <button className="button primary" disabled title={updateResult.installReason}>自动更新</button>
         </div>
-        <small>{updateResult.installReason}</small>
+        {!isAdmin && <small>在线更新需要管理员账号</small>}
       </div>}
     </div>
   </Modal>;

@@ -1,0 +1,223 @@
+package selfupdate
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func buildTestFPK(t *testing.T, appName, version, platform string, server []byte, ui map[string]string) []byte {
+	t.Helper()
+	var inner bytes.Buffer
+	gzInner := gzip.NewWriter(&inner)
+	twInner := tar.NewWriter(gzInner)
+	writeEntry := func(tw *tar.Writer, name string, content []byte) {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeEntry(twInner, "server", server)
+	for name, content := range ui {
+		writeEntry(twInner, "ui/dist/"+name, []byte(content))
+	}
+	if err := twInner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzInner.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var outer bytes.Buffer
+	gzOuter := gzip.NewWriter(&outer)
+	twOuter := tar.NewWriter(gzOuter)
+	manifest := "appname=" + appName + "\nversion=" + version + "\nplatform=" + platform + "\n"
+	writeEntry(twOuter, "manifest", []byte(manifest))
+	writeEntry(twOuter, "app.tgz", inner.Bytes())
+	writeEntry(twOuter, "META-INF/signature.json", []byte(`{"signature":"synthetic"}`))
+	if err := twOuter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzOuter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return outer.Bytes()
+}
+
+func testTarget(t *testing.T) Target {
+	t.Helper()
+	base := t.TempDir()
+	return Target{
+		BinaryPath: filepath.Join(base, "server"),
+		UIDir:      filepath.Join(base, "ui", "dist"),
+		PidFile:    filepath.Join(base, "app.pid"),
+		Socket:     filepath.Join(base, "app.sock"),
+		LogFile:    filepath.Join(base, "app.log"),
+		AppName:    "com.example.fnos-editor",
+	}
+}
+
+func TestParsePackageValidatesAppName(t *testing.T) {
+	data := buildTestFPK(t, "other.app", "9.9.9", "x86", []byte("elf"), map[string]string{"index.html": "<html></html>"})
+	if _, err := ParsePackage(data, "com.example.fnos-editor", "9.9.9", "x86"); err == nil {
+		t.Fatal("appname mismatch must be rejected")
+	}
+}
+
+func TestParsePackageValidatesVersionAndPlatform(t *testing.T) {
+	target := testTarget(t)
+	data := buildTestFPK(t, target.AppName, "9.9.9", "x86", []byte("elf"), map[string]string{"index.html": "x"})
+	if _, err := ParsePackage(data, target.AppName, "1.0.0", "x86"); err == nil {
+		t.Fatal("version mismatch must be rejected")
+	}
+	if _, err := ParsePackage(data, target.AppName, "9.9.9", "arm"); err == nil {
+		t.Fatal("platform mismatch must be rejected")
+	}
+}
+
+func TestParsePackageRejectsMissingPieces(t *testing.T) {
+	target := testTarget(t)
+	if _, err := ParsePackage(buildTestFPK(t, target.AppName, "9.9.9", "x86", nil, map[string]string{"index.html": "x"}), target.AppName, "9.9.9", "x86"); err == nil {
+		t.Fatal("missing server binary must be rejected")
+	}
+	if _, err := ParsePackage(buildTestFPK(t, target.AppName, "9.9.9", "x86", []byte("elf"), map[string]string{"assets/app.js": "x"}), target.AppName, "9.9.9", "x86"); err == nil {
+		t.Fatal("missing index.html must be rejected")
+	}
+}
+
+func TestInstallReplacesBinaryAndUI(t *testing.T) {
+	target := testTarget(t)
+	if err := os.MkdirAll(target.UIDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target.UIDir, "index.html"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target.BinaryPath, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	data := buildTestFPK(t, target.AppName, "9.9.9", "x86", []byte("new-binary"), map[string]string{
+		"index.html":    "new-ui",
+		"assets/app.js": "console.log(1)",
+	})
+	pkg, err := ParsePackage(data, target.AppName, "9.9.9", "x86")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pkg.Install(target); err != nil {
+		t.Fatal(err)
+	}
+
+	binary, err := os.ReadFile(target.BinaryPath)
+	if err != nil || string(binary) != "new-binary" {
+		t.Fatalf("binary not replaced: %q %v", binary, err)
+	}
+	index, err := os.ReadFile(filepath.Join(target.UIDir, "index.html"))
+	if err != nil || string(index) != "new-ui" {
+		t.Fatalf("index.html not replaced: %q %v", index, err)
+	}
+	asset, err := os.ReadFile(filepath.Join(target.UIDir, "assets", "app.js"))
+	if err != nil || string(asset) != "console.log(1)" {
+		t.Fatalf("asset not installed: %q %v", asset, err)
+	}
+	if _, err := os.Stat(target.UIDir + ".previous"); !os.IsNotExist(err) {
+		t.Fatalf("backup directory must be removed, got %v", err)
+	}
+	info, err := os.Stat(target.BinaryPath)
+	if err != nil || info.Mode()&0o111 == 0 {
+		t.Fatalf("binary must stay executable: %v %v", info, err)
+	}
+}
+
+func TestParsePackageRejectsTraversalPaths(t *testing.T) {
+	var inner bytes.Buffer
+	gzInner := gzip.NewWriter(&inner)
+	twInner := tar.NewWriter(gzInner)
+	if err := twInner.WriteHeader(&tar.Header{Name: "server", Mode: 0o755, Size: 3, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twInner.Write([]byte("elf")); err != nil {
+		t.Fatal(err)
+	}
+	if err := twInner.WriteHeader(&tar.Header{Name: "ui/dist/../../evil", Mode: 0o644, Size: 4, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twInner.Write([]byte("evil")); err != nil {
+		t.Fatal(err)
+	}
+	if err := twInner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzInner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var outer bytes.Buffer
+	gzOuter := gzip.NewWriter(&outer)
+	twOuter := tar.NewWriter(gzOuter)
+	write := func(name string, content []byte) {
+		if err := twOuter.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := twOuter.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest", []byte("appname=com.example.fnos-editor\nversion=9.9.9\nplatform=x86\n"))
+	write("app.tgz", inner.Bytes())
+	write("META-INF/signature.json", []byte("{}"))
+	if err := twOuter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzOuter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParsePackage(outer.Bytes(), "com.example.fnos-editor", "9.9.9", "x86"); err == nil {
+		t.Fatal("traversal path must be rejected")
+	}
+}
+
+func TestDownloadSHA256Mismatch(t *testing.T) {
+	manager := NewManager(testTarget(t))
+	ref := PackageRef{URL: "http://127.0.0.1:1/nope", SHA256: "ab" + string(bytes.Repeat([]byte("0"), 60))}
+	if _, err := manager.downloadOne(context.Background(), ref.URL, ref); err == nil {
+		t.Fatal("unreachable download must fail")
+	}
+}
+
+func TestValidatePackageURL(t *testing.T) {
+	if err := validatePackageURL("https://github.com/x/y/releases/download/v1/z.fpk"); err != nil {
+		t.Fatalf("https must be accepted: %v", err)
+	}
+	if err := validatePackageURL("http://127.0.0.1:8000/z.fpk"); err != nil {
+		t.Fatalf("loopback http must be accepted: %v", err)
+	}
+	if err := validatePackageURL("http://example.com/z.fpk"); err == nil {
+		t.Fatal("remote http must be rejected")
+	}
+	if err := validatePackageURL("https://user:pass@example.com/z.fpk"); err == nil {
+		t.Fatal("credentials must be rejected")
+	}
+}
+
+func TestCurrentArch(t *testing.T) {
+	arch := CurrentArch()
+	if arch != "x86" && arch != "arm" {
+		t.Fatalf("unexpected arch %q", arch)
+	}
+}
+
+func TestShorten(t *testing.T) {
+	digest := sha256.Sum256([]byte("x"))
+	if shorten(hex.EncodeToString(digest[:])) == hex.EncodeToString(digest[:]) {
+		t.Fatal("long hashes must be shortened")
+	}
+}

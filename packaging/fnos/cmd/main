@@ -37,6 +37,13 @@ start() {
   fi
   rm -f "$PID_FILE" "$SOCKET_PATH"
   export FNOS_EDITOR_UI_DIR="$APP_DEST/ui/dist"
+  # Optional operator override for the update metadata source (testing).
+  if [ -r "$PKG_VAR/updates/source" ]; then
+    update_source=$(head -n 1 "$PKG_VAR/updates/source" | tr -d '[:space:]')
+    if [ -n "$update_source" ]; then
+      export FNOS_EDITOR_UPDATE_URL="$update_source"
+    fi
+  fi
   "$BINARY" -socket "$SOCKET_PATH" >> "$LOG_FILE" 2>&1 &
   pid=$!
   printf '%s' "$pid" > "$PID_FILE"

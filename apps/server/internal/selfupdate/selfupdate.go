@@ -1,0 +1,249 @@
+// Package selfupdate downloads, verifies, and installs a signed release
+// package over the running application. The application user owns its own
+// target directory, so no elevated privileges are involved.
+package selfupdate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	maxPackageBytes = 64 << 20
+	downloadTimeout = 8 * time.Minute
+)
+
+// PackageRef is the download descriptor published in update/latest.json.
+type PackageRef struct {
+	URL    string `json:"url"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// Progress is the user-visible state of an in-flight self update.
+type Progress struct {
+	Phase     string    `json:"phase"` // idle, downloading, verifying, installing, restarting, done, failed
+	Version   string    `json:"version,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt,omitempty"`
+}
+
+// Target describes where the application installs itself.
+type Target struct {
+	// BinaryPath is the running server executable (e.g. .../target/server).
+	BinaryPath string
+	// UIDir is the frontend root (e.g. .../target/ui/dist).
+	UIDir string
+	// PidFile, SocketPath and LogFile are reused by the restart helper.
+	PidFile string
+	Socket  string
+	LogFile string
+	// AppName pins the expected manifest appname of update packages.
+	AppName string
+}
+
+// Manager serializes self updates and exposes progress.
+type Manager struct {
+	target Target
+	client *http.Client
+
+	mu       sync.Mutex
+	progress Progress
+}
+
+// CurrentArch maps the Go runtime to the manifest platform tag.
+func CurrentArch() string {
+	switch runtime.GOARCH {
+	case "arm64":
+		return "arm"
+	default:
+		return "x86"
+	}
+}
+
+// NewManager creates a manager for the given install target.
+func NewManager(target Target) *Manager {
+	return &Manager{
+		target: target,
+		client: &http.Client{Timeout: downloadTimeout},
+	}
+}
+
+// Progress returns the current update state.
+func (m *Manager) Progress() Progress {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.progress
+}
+
+func (m *Manager) setPhase(phase, version, errMsg string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.progress = Progress{
+		Phase:     phase,
+		Version:   version,
+		Error:     errMsg,
+		StartedAt: m.progress.StartedAt,
+		UpdatedAt: time.Now(),
+	}
+}
+
+// Busy reports whether an update is running.
+func (m *Manager) Busy() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch m.progress.Phase {
+	case "idle", "", "done", "failed":
+		return false
+	default:
+		return true
+	}
+}
+
+// Apply downloads and installs the referenced package asynchronously. The
+// caller keeps serving requests; the restart happens at the very end. The
+// background job deliberately uses its own context so a closed HTTP request
+// never aborts a running update.
+func (m *Manager) Apply(ref PackageRef, version string) error {
+	if m.Busy() {
+		return errors.New("更新已在进行中")
+	}
+	if err := validatePackageURL(ref.URL); err != nil {
+		return err
+	}
+	if ref.SHA256 == "" {
+		return errors.New("更新源缺少 SHA256 校验值")
+	}
+	m.mu.Lock()
+	m.progress = Progress{Phase: "downloading", Version: version, StartedAt: time.Now(), UpdatedAt: time.Now()}
+	m.mu.Unlock()
+
+	go func() {
+		if err := m.run(context.Background(), ref, version); err != nil {
+			m.setPhase("failed", version, err.Error())
+		}
+	}()
+	return nil
+}
+
+func (m *Manager) run(ctx context.Context, ref PackageRef, version string) error {
+	data, err := m.download(ctx, ref)
+	if err != nil {
+		return fmt.Errorf("下载更新包失败: %w", err)
+	}
+	m.setPhase("verifying", version, "")
+	pkg, err := ParsePackage(data, m.target.AppName, version, CurrentArch())
+	if err != nil {
+		return err
+	}
+	m.setPhase("installing", version, "")
+	if err := pkg.Install(m.target); err != nil {
+		return err
+	}
+	m.setPhase("restarting", version, "")
+	if err := restartViaHelper(m.target); err != nil {
+		return fmt.Errorf("重启服务失败，请从应用中心手动重启: %w", err)
+	}
+	m.setPhase("done", version, "")
+	// Give the HTTP response time to flush before the process exits.
+	time.Sleep(800 * time.Millisecond)
+	os.Exit(0)
+	return nil
+}
+
+// validatePackageURL allows HTTPS everywhere and plain HTTP only for
+// loopback test sources, mirroring the update-check policy.
+func validatePackageURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("无效的更新包地址: %w", err)
+	}
+	if parsed.User != nil {
+		return errors.New("更新包地址不允许携带凭据")
+	}
+	if strings.EqualFold(parsed.Scheme, "https") {
+		return nil
+	}
+	if strings.EqualFold(parsed.Scheme, "http") {
+		host := parsed.Hostname()
+		if host == "127.0.0.1" || strings.EqualFold(host, "localhost") {
+			return nil
+		}
+	}
+	return fmt.Errorf("更新包地址必须使用 HTTPS")
+}
+
+// download fetches the package, preferring GitHub accelerator mirrors for
+// github.com URLs and falling back to a direct connection.
+func (m *Manager) download(ctx context.Context, ref PackageRef) ([]byte, error) {
+	candidates := []string{ref.URL}
+	if isGitHubDownload(ref.URL) {
+		for _, prefix := range []string{"https://ghfast.top/", "https://ghproxy.net/", "https://gh-proxy.com/"} {
+			candidates = append(candidates, prefix+ref.URL)
+		}
+	}
+	var lastErr error
+	for _, candidate := range candidates {
+		data, err := m.downloadOne(ctx, candidate, ref)
+		if err == nil {
+			return data, nil
+		}
+		lastErr = fmt.Errorf("%s: %w", candidate, err)
+	}
+	return nil, lastErr
+}
+
+func isGitHubDownload(raw string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && strings.EqualFold(parsed.Hostname(), "github.com") &&
+		strings.Contains(parsed.Path, "/releases/download/")
+}
+
+func (m *Manager) downloadOne(ctx context.Context, raw string, ref PackageRef) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "fnos-editor-selfupdate")
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("HTTP %s", resp.Status)
+	}
+	reader := io.LimitReader(resp.Body, maxPackageBytes+1)
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxPackageBytes {
+		return nil, errors.New("更新包超过 64MB 限制")
+	}
+	digest := sha256.Sum256(data)
+	actual := hex.EncodeToString(digest[:])
+	if !strings.EqualFold(actual, ref.SHA256) {
+		return nil, fmt.Errorf("SHA256 不匹配（期望 %s，实际 %s）", shorten(ref.SHA256), shorten(actual))
+	}
+	return data, nil
+}
+
+func shorten(hash string) string {
+	if len(hash) > 16 {
+		return hash[:16] + "…"
+	}
+	return hash
+}

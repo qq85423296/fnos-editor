@@ -94,8 +94,16 @@ export async function getCapabilities(): Promise<PlatformCapabilities> {
   return request<PlatformCapabilities>('GET', '/platform/capabilities');
 }
 
-export async function getSessionStatus(): Promise<{ authenticated: boolean; uid: number; checkedAt: string }> {
+export async function getSessionStatus(): Promise<{ authenticated: boolean; uid: number; admin: boolean; checkedAt: string }> {
   return request('GET', '/session/status');
+}
+
+export async function applySelfUpdate(): Promise<{ started: boolean; version: string }> {
+  return request('POST', '/updates/apply', { requestId: generateRequestId() });
+}
+
+export async function getSelfUpdateStatus(): Promise<{ phase: string; version?: string; error?: string }> {
+  return request('GET', '/updates/apply/status');
 }
 
 // --- Roots ---

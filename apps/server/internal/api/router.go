@@ -25,6 +25,7 @@ import (
 	"github.com/fnos-editor/server/internal/pathguard"
 	"github.com/fnos-editor/server/internal/revision"
 	"github.com/fnos-editor/server/internal/save"
+	"github.com/fnos-editor/server/internal/selfupdate"
 	"github.com/fnos-editor/server/internal/types"
 	"github.com/fnos-editor/server/internal/updatecheck"
 )
@@ -34,6 +35,7 @@ type Router struct {
 	store            *filestore.Store
 	fnosAPI          *fnosapi.Client
 	updates          *updatecheck.Checker
+	selfUpdate       *selfupdate.Manager
 	saveLocks        sync.Map // absolute target path -> *sync.Mutex
 	idempotencyLocks sync.Map // UID + idempotency key -> *sync.Mutex
 }
@@ -184,6 +186,14 @@ func NewRouter(cfg *config.Config) http.Handler {
 		store:   filestore.NewStore(cfg),
 		fnosAPI: fnosapi.NewClient(cfg),
 		updates: updatecheck.New(cfg.Version, os.Getenv("FNOS_EDITOR_UPDATE_URL")),
+		selfUpdate: selfupdate.NewManager(selfupdate.Target{
+			BinaryPath: filepath.Join(appDest(cfg), "server"),
+			UIDir:      cfg.WebUIDir(),
+			PidFile:    filepath.Join(cfg.PkgVar, "app.pid"),
+			Socket:     cfg.SocketPath,
+			LogFile:    filepath.Join(cfg.LogDir(), "app.log"),
+			AppName:    cfg.AppName,
+		}),
 	}
 	if unresolved, err := save.RecoverPendingWithPolicy(cfg.RecoveryDir(), r.recoveryTargetPolicy); err != nil {
 		for _, journal := range unresolved {
@@ -196,6 +206,8 @@ func NewRouter(cfg *config.Config) http.Handler {
 	mux.HandleFunc("GET /app/{appname}/api/v1/platform/capabilities", r.capabilities)
 	mux.HandleFunc("GET /app/{appname}/api/v1/session/status", r.sessionStatus)
 	mux.HandleFunc("GET /app/{appname}/api/v1/updates/check", r.checkUpdates)
+	mux.HandleFunc("POST /app/{appname}/api/v1/updates/apply", r.adminOnly(r.applyUpdate))
+	mux.HandleFunc("GET /app/{appname}/api/v1/updates/apply/status", r.updateApplyStatus)
 	mux.HandleFunc("GET /app/{appname}/api/v1/roots", r.listRoots)
 	mux.HandleFunc("POST /app/{appname}/api/v1/roots:resolve", r.resolveRoot)
 	mux.HandleFunc("DELETE /app/{appname}/api/v1/roots/{rootId}", r.deleteRoot)
@@ -293,6 +305,7 @@ func (r *Router) sessionStatus(w http.ResponseWriter, req *http.Request) {
 	r.writeJSON(w, map[string]interface{}{
 		"authenticated": true,
 		"uid":           middleware.GetUID(req.Context()),
+		"admin":         middleware.IsAdmin(req.Context()),
 		"checkedAt":     time.Now().UTC(),
 	})
 }
@@ -478,6 +491,26 @@ func cleanRootSep(cleanFolder string) string {
 		return string(filepath.Separator)
 	}
 	return cleanFolder + string(filepath.Separator)
+}
+
+// adminOnly gates a handler to administrators with the app's error envelope.
+func (r *Router) adminOnly(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if !middleware.IsAdmin(req.Context()) {
+			r.writeError(w, req, http.StatusForbidden, "FORBIDDEN", "需要管理员权限")
+			return
+		}
+		handler(w, req)
+	}
+}
+
+// appDest resolves the application installation directory the same way the
+// lifecycle script does.
+func appDest(cfg *config.Config) string {
+	if dest := os.Getenv("TRIM_APPDEST"); dest != "" {
+		return dest
+	}
+	return "/var/apps/" + cfg.AppName + "/target"
 }
 
 // requestLanguage maps the browser's Accept-Language header to the language

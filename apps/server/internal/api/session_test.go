@@ -21,8 +21,11 @@ func TestIntegrationSessionStatus(t *testing.T) {
 	if !ok {
 		t.Fatalf("session status data is not an object: %v", response["data"])
 	}
-	if len(data) != 3 || data["authenticated"] != true || data["uid"] != float64(1000) {
-		t.Fatalf("session status must contain only authenticated, uid and checkedAt: %v", data)
+	if len(data) != 4 || data["authenticated"] != true || data["uid"] != float64(1000) {
+		t.Fatalf("session status must contain authenticated, admin, uid and checkedAt: %v", data)
+	}
+	if _, ok := data["admin"]; !ok {
+		t.Fatalf("session status must expose the admin flag: %v", data)
 	}
 	checkedAtText, ok := data["checkedAt"].(string)
 	if !ok {

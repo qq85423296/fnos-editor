@@ -81,7 +81,7 @@ func TestUpdateCheckEndpointReturnsReleaseAndDisablesInstall(t *testing.T) {
 	if result.CurrentVersion != "0.13.7" || result.Latest.Version != "v0.13.8" || !result.Available {
 		t.Fatalf("unexpected update result: %+v", result)
 	}
-	if result.InstallSupported || result.InstallReason != "自动安装需要签名 FPK、SHA256 校验及 fnOS 安装接口验收" {
+	if !result.InstallSupported || result.InstallReason != "支持应用内一键更新" {
 		t.Fatalf("install support contract changed: %+v", result)
 	}
 	if result.Source != source || result.CheckedAt.IsZero() {
