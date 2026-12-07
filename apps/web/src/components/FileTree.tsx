@@ -48,6 +48,7 @@ export function FileTree() {
   const { roots, currentRootId, currentPath, activeTabId, tabs, openFile, resolveRoot, removeRoot, setError, error, setOverlay, setNewEntryTarget, setNotice, loadRoots, loadEntries, directoryVersion, updateAvailable } = useWorkspace();
   const [contextMenu, setContextMenu] = useState<MenuTarget | null>(null);
   const [manageRootsOpen, setManageRootsOpen] = useState(false);
+  const [removingRootId, setRemovingRootId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem('fnos-editor-sidebar-width'));
@@ -186,14 +187,20 @@ export function FileTree() {
   };
 
   const removeAuthorizedRoot = async (root: Root) => {
+    if (removingRootId) return;
     if (!window.confirm(`确定移除“${root.displayName}”的授权吗？只移除应用授权，不删除文件。`)) return;
-    const removed = await removeRoot(root.rootId);
-    if (!removed) return;
-    invalidateTreeRequests();
-    setChildrenMap({});
-    setNextCursors({});
-    setExpanded(new Set());
-    setNotice('已移除授权目录');
+    setRemovingRootId(root.rootId);
+    try {
+      const removed = await removeRoot(root.rootId);
+      if (!removed) return;
+      invalidateTreeRequests();
+      setChildrenMap({});
+      setNextCursors({});
+      setExpanded(new Set());
+      setNotice('已移除授权目录，可继续管理其他目录');
+    } finally {
+      setRemovingRootId(null);
+    }
   };
 
   useEffect(() => {
@@ -428,8 +435,16 @@ export function FileTree() {
     }
   }, [directoryVersion]);
 
+  const manageRootsModal = manageRootsOpen ? <Modal title="管理授权目录" subtitle="只显示你明确授权的位置，可添加或移除" onClose={() => setManageRootsOpen(false)} size="small" footer={<button className="button secondary" onClick={() => { void authorize().then(() => setManageRootsOpen(false)); }}>添加授权目录</button>}>
+    <div className="root-manage-list">{roots.length === 0 && <div className="tree-empty">暂无授权目录，可点击下方继续添加。</div>}{roots.map((root) => <div className="root-manage-item" key={root.rootId}>
+      <div><strong>{root.displayName}</strong><span>{root.displayPath}</span></div>
+      <button className="icon-button" onClick={() => { void removeAuthorizedRoot(root); }} disabled={removingRootId === root.rootId} aria-label={`移除授权目录 ${root.displayName}`} title="移除授权，不删除文件"><Icon name="trash" size={15} /></button>
+    </div>)}</div>
+  </Modal> : null;
+
   if (roots.length === 0) {
     return (
+      <>
       <aside className="file-sidebar">
         <div className="authorization-pending">
           <Icon name="shield" size={26} />
@@ -438,6 +453,8 @@ export function FileTree() {
           <button className="button secondary" onClick={authorize}>选择授权目录</button>
         </div>
       </aside>
+      {manageRootsModal}
+      </>
     );
   }
 
@@ -524,12 +541,7 @@ export function FileTree() {
         {(contextMenu.entry?.readable ?? true) && (contextMenu.entry || contextMenu.root.kind === 'single-file') && <button onClick={() => { setDeleteTarget({ root: contextMenu.root, entry: contextMenu.entry }); setContextMenu(null); }}><Icon name="external" size={14} />在文件管理器中删除</button>}
       </div>
     </div>}
-    {manageRootsOpen && <Modal title="管理授权目录" subtitle="只显示你明确授权的位置，可添加或移除" onClose={() => setManageRootsOpen(false)} size="small" footer={<button className="button secondary" onClick={() => { void authorize().then(() => setManageRootsOpen(false)); }}>添加授权目录</button>}>
-      <div className="root-manage-list">{roots.map((root) => <div className="root-manage-item" key={root.rootId}>
-        <div><strong>{root.displayName}</strong><span>{root.displayPath}</span></div>
-        <button className="icon-button" onClick={() => { void removeAuthorizedRoot(root); setManageRootsOpen(false); }} aria-label={`移除授权目录 ${root.displayName}`} title="移除授权，不删除文件"><Icon name="trash" size={15} /></button>
-      </div>)}</div>
-    </Modal>}
+    {manageRootsModal}
     {deleteTarget && <Modal title="在文件管理器中删除" subtitle="应用内不直接删除文件" onClose={() => setDeleteTarget(null)} size="small" footer={<><button className="button secondary" onClick={() => setDeleteTarget(null)}>取消</button><button className="button primary" onClick={() => void openInFileManager()}><Icon name="external" size={14} />打开文件管理器</button></>}>
       <div className="delete-confirm"><Icon name="info" size={22} /><p>当前 fnOS 开放能力不提供应用内删除。请在系统文件管理器中确认<strong>{deleteTarget.entry?.name ?? deleteTarget.root.displayName}</strong>的删除或回收站操作。</p><code>{deleteTarget.entry?.fullPath || deleteTarget.root.absPath}</code><p>未保存的草稿会保留在恢复中心。</p></div>
     </Modal>}

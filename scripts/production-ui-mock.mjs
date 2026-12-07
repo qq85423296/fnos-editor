@@ -216,6 +216,18 @@ if (process.env.POC_AUTH_EXPIRED === '1') {
   process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
 }
 checks.push({ name: '文件关联自动打开', passed: initial.result.value.editor.includes(process.env.POC_DISMISS_NOTICE === '1' ? 'enabled: true' : fileName === 'app.log' ? 'ERROR' : fileName === 'crlf.txt' ? 'line1' : fileName.endsWith('.json') ? '"enabled":false' : 'enabled: false') && initial.result.value.title.includes(fileName), details: initial.result.value });
+if (process.env.POC_MANAGE_ROOTS === '1') {
+  await evaluate(`[...document.querySelectorAll('.sidebar-footer button')].find(b=>b.textContent.includes('管理授权目录'))?.click()`);
+  await sleep(250);
+  await evaluate(`document.querySelector('[aria-label^="移除授权目录"]')?.click()`);
+  await sleep(600);
+  const management = await evaluate(`({title:document.querySelector('.modal-heading h2')?.textContent||'',items:document.querySelectorAll('.root-manage-item').length,empty:document.querySelector('.root-manage-list')?.textContent||''})`);
+  checks.push({ name: '删除授权目录后管理弹窗保持打开', passed: management.result.value.title === '管理授权目录' && management.result.value.items === 0 && management.result.value.empty.includes('继续添加'), details: management.result.value });
+  console.log(JSON.stringify({ checks, errors }, null, 2));
+  clearInterval(interval);
+  ws.close();
+  process.exit(checks.some((check) => !check.passed) || errors.length ? 1 : 0);
+}
 if (process.env.POC_UPDATE_BADGE === '1') {
   // The deep link (?path=) takes the bootstrap early-return path; the startup
   // update check must still run and show the sidebar badge.
