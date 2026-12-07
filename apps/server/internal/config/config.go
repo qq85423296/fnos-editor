@@ -20,6 +20,8 @@ type Config struct {
 	IsAdmin     bool
 	Version     string
 	StoreMode   bool
+	// RootRuntime is the actual process privilege, not a client-controlled flag.
+	RootRuntime bool
 }
 
 func Load() *Config {
@@ -36,8 +38,9 @@ func Load() *Config {
 		APISocket:   envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		UID:         uid,
 		IsAdmin:     isAdmin,
-		Version:     "0.13.44",
+		Version:     "0.13.45",
 		StoreMode:   os.Getenv("FNOS_EDITOR_STORE") == "1",
+		RootRuntime: os.Getuid() == 0,
 	}
 }
 

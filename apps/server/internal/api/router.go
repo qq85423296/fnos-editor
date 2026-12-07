@@ -47,6 +47,16 @@ func (r *Router) rootMode(req *http.Request) bool {
 	return !r.cfg.StoreMode && req.Header.Get("X-Fnos-Editor-Root-Mode") != "0"
 }
 
+// checkACL keeps store mode strict and lets Root compatibility mode operate on
+// already-authorized roots even when the platform API/token is unavailable.
+// Root grants, UID isolation and path containment are still checked before it.
+func (r *Router) checkACL(req *http.Request, uid int, path string) (bool, bool, bool, error) {
+	if r.rootMode(req) && r.cfg.RootRuntime {
+		return true, true, true, nil
+	}
+	return r.fnosAPI.CheckUserACL(req.Context(), uid, path)
+}
+
 type accessError struct {
 	status  int
 	code    string
@@ -100,13 +110,13 @@ func (r *Router) resolveAuthorizedPath(req *http.Request, uid int, root types.Ro
 	if accessErr := r.validateStoreVolumePath(absPath); accessErr != nil {
 		return "", accessPermissions{}, accessErr
 	}
-	rootReadable, rootWritable, rootDeletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
+	rootReadable, rootWritable, rootDeletable, err := r.checkACL(req, uid, root.AbsPath)
 	if err != nil || !rootReadable || (write && !rootWritable) {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "AUTHORIZATION_REQUIRED", "授权已撤销或权限不足，请重新授权"}
 	}
 	permissions := accessPermissions{rootReadable, rootWritable, rootDeletable}
 	if !r.rootMode(req) {
-		permissions.readable, permissions.writable, permissions.deletable, err = r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
+		permissions.readable, permissions.writable, permissions.deletable, err = r.checkACL(req, uid, absPath)
 		if err != nil || !permissions.readable || (write && !permissions.writable) {
 			return "", accessPermissions{}, &accessError{http.StatusForbidden, "FORBIDDEN", "没有访问权限"}
 		}
@@ -132,13 +142,13 @@ func (r *Router) resolveAuthorizedParent(req *http.Request, uid int, root types.
 	if accessErr := r.validateStoreVolumePath(absPath); accessErr != nil {
 		return "", accessPermissions{}, accessErr
 	}
-	rootReadable, rootWritable, rootDeletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
+	rootReadable, rootWritable, rootDeletable, err := r.checkACL(req, uid, root.AbsPath)
 	if err != nil || !rootReadable || !rootWritable {
 		return "", accessPermissions{}, &accessError{http.StatusForbidden, "AUTHORIZATION_REQUIRED", "授权已撤销或目录不可写"}
 	}
 	permissions := accessPermissions{rootReadable, rootWritable, rootDeletable}
 	if !r.rootMode(req) {
-		_, writable, deletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, filepath.Dir(absPath))
+		_, writable, deletable, err := r.checkACL(req, uid, filepath.Dir(absPath))
 		if err != nil || !writable {
 			return "", accessPermissions{}, &accessError{http.StatusForbidden, "READ_ONLY", "目录不可写"}
 		}
@@ -383,7 +393,7 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 
 	// Preserve the gateway's authorization decision for the user-supplied path,
 	// then verify it again on the canonical root used by the grant.
-	readable, writable, _, err := r.fnosAPI.CheckUserACL(req.Context(), uid, body.Path)
+	readable, writable, _, err := r.checkACL(req, uid, body.Path)
 	if err != nil {
 		r.writeError(w, req, http.StatusInternalServerError, "INTERNAL_ERROR", "权限检查失败")
 		return
@@ -437,7 +447,7 @@ func (r *Router) resolveRoot(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	readable, writable, _, err = r.fnosAPI.CheckUserACL(req.Context(), uid, rootPath)
+	readable, writable, _, err = r.checkACL(req, uid, rootPath)
 	if err != nil {
 		r.writeError(w, req, http.StatusInternalServerError, "INTERNAL_ERROR", "权限检查失败")
 		return
@@ -536,9 +546,9 @@ func (r *Router) deleteRoot(w http.ResponseWriter, req *http.Request) {
 		r.writeError(w, req, http.StatusNotFound, "FILE_NOT_FOUND", "授权根不存在")
 		return
 	}
-	// Directory authorizations exist system-side and must actually be revoked;
-	// single-file grants have no queryable system record to remove.
-	if root.Kind == "directory" && root.AbsPath != "" {
+	// Store packages revoke the system-side directory grant. Root/debug packages
+	// only remove their local record and never depend on that platform API.
+	if r.cfg.StoreMode && root.Kind == "directory" && root.AbsPath != "" {
 		if err := r.fnosAPI.DelUserAccessibleFolder(req.Context(), uid, root.AbsPath); err != nil {
 			r.writeError(w, req, http.StatusInternalServerError, "REVOKE_FAILED", "撤销系统授权失败，请稍后重试或在系统设置中移除")
 			return
@@ -617,7 +627,7 @@ func (r *Router) listEntries(w http.ResponseWriter, req *http.Request) {
 		}
 		entryReadable, entryWritable := true, true
 		if !r.rootMode(req) {
-			entryReadable, entryWritable, _, _ = r.fnosAPI.CheckUserACL(req.Context(), uid, entryPath)
+			entryReadable, entryWritable, _, _ = r.checkACL(req, uid, entryPath)
 		}
 		// Keep the real directory shape visible, but never open unreadable
 		// entries. The UI presents them as locked instead of silently hiding them.
@@ -1085,7 +1095,7 @@ func (r *Router) createFile(w http.ResponseWriter, req *http.Request) {
 		// Overwriting targets an existing file: the file's own writable state
 		// must be checked, not only the parent directory's.
 		if !r.rootMode(req) {
-			_, targetWritable, _, targetErr := r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
+			_, targetWritable, _, targetErr := r.checkACL(req, uid, absPath)
 			if targetErr != nil || !targetWritable {
 				r.writeError(w, req, http.StatusForbidden, "READ_ONLY", "没有该文件的写入权限")
 				return
@@ -1256,7 +1266,7 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 		}
-		readable, writable, deletable, err := r.fnosAPI.CheckUserACL(req.Context(), uid, root.AbsPath)
+		readable, writable, deletable, err := r.checkACL(req, uid, root.AbsPath)
 		if err != nil || !readable || !writable {
 			r.writeError(w, req, http.StatusForbidden, "AUTHORIZATION_REQUIRED", "授权已撤销或权限不足")
 			return
@@ -1271,7 +1281,7 @@ func (r *Router) deleteEntry(w http.ResponseWriter, req *http.Request) {
 	deletable := permissions.deletable
 	if !r.rootMode(req) {
 		var err error
-		_, _, deletable, err = r.fnosAPI.CheckUserACL(req.Context(), uid, absPath)
+		_, _, deletable, err = r.checkACL(req, uid, absPath)
 		if err != nil || !deletable {
 			r.writeError(w, req, http.StatusForbidden, "READ_ONLY", "没有删除权限")
 			return

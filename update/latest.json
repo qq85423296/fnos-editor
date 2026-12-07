@@ -1,34 +1,38 @@
 {
   "schemaVersion": 1,
-  "version": "0.13.43",
-  "releasedAt": "2026-12-06",
+  "version": "0.13.45",
+  "releasedAt": "2026-12-08",
   "notes": [
-    "修复更新包版本校验（标准包与 Root 包版本统一）",
-    "更新弹窗支持一键切换 Root 模式",
-    "在线更新后 Root 模式自动保留"
+    "修复 Root 模式下权限检查失败：已授权目录不再依赖平台 ACL API",
+    "Root 下移除授权目录仅删除本地记录，不再报系统撤权失败",
+    "商店版安全边界与系统授权核验保持不变"
   ],
   "changelogUrl": "https://github.com/qq85423296/fnos-editor/blob/main/docs/CHANGELOG.md",
   "releaseUrl": "https://github.com/qq85423296/fnos-editor/releases",
   "packages": {
     "x86": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-x86.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-x86.fpk",
-      "sha256": "9578b0c3dc455a21e9c696fd35150530f264f89c3fabdde98b11aa8f6dcd8f89"
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.45/update/packages/fnos-editor-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.45/update/packages/fnos-editor-x86.fpk",
+      "size": 5935960,
+      "sha256": "9c8380bda4967e0355010ad77f54511b13d1c3e6696e3046c0ec831ae0ff440e"
     },
     "arm": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-arm.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-arm.fpk",
-      "sha256": "fc0937772f32c8c7de1cf1dee0ac4fce69f09e13761960e22ea993204a01f2dd"
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.45/update/packages/fnos-editor-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.45/update/packages/fnos-editor-arm.fpk",
+      "size": 5612542,
+      "sha256": "687041906faef5d0671d798f58e525a570e8a9a304bef3f87fbf76fd58cddb40"
     },
     "root-x86": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-root-x86.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-root-x86.fpk",
-      "sha256": "f6c894ddc705f993793ae18b795443729b65c4da8c88c23e17056be94ee8f59b"
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.45/update/packages/fnos-editor-root-x86.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.45/update/packages/fnos-editor-root-x86.fpk",
+      "size": 5936954,
+      "sha256": "c3d2f9cbd55f3f0861128dc48ff25e9885c96948bb4731733ff785fc85888f36"
     },
     "root-arm": {
-      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.43/update/packages/fnos-editor-root-arm.fpk",
-      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.43/update/packages/fnos-editor-root-arm.fpk",
-      "sha256": "8f34fcec21984917e90d0e083eabffed35357c79fbc6153dcd06a35e944d8b8f"
+      "gitee": "https://gitee.com/zhpjuyun/fnos-editor/raw/v0.13.45/update/packages/fnos-editor-root-arm.fpk",
+      "url": "https://fastly.jsdelivr.net/gh/qq85423296/fnos-editor@v0.13.45/update/packages/fnos-editor-root-arm.fpk",
+      "size": 5613219,
+      "sha256": "33c89c79893a64f0019109f5d4b6b675c17df38d9666d65f0b69fceae4e1f231"
     }
   }
 }
