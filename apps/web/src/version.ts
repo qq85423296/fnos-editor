@@ -1,2 +1,2 @@
-export const APP_VERSION = '0.13.47';
+export const APP_VERSION = '0.13.48';
 export const STORE_BUILD = import.meta.env.VITE_FNOS_EDITOR_STORE === '1';

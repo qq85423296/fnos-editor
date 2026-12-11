@@ -42,6 +42,16 @@ func main() {
 	}
 	defer instanceLock.Close()
 
+	// Releases before the lock existed can still leave unregistered listeners.
+	// Once this process owns the lock, remove those legacy instances before
+	// taking over the socket. This makes the very first fixed-version update
+	// effective, not only updates launched by the new helper.
+	if executablePath, err := os.Executable(); err == nil {
+		if reaped := processlock.ReapOthers(executablePath); len(reaped) > 0 {
+			log.Printf("reaped %d legacy editor server instance(s)", len(reaped))
+		}
+	}
+
 	_ = os.Remove(cfg.SocketPath)
 
 	listener, err := net.Listen("unix", cfg.SocketPath)
