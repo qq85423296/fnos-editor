@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/fnos-editor/server/internal/api"
 	"github.com/fnos-editor/server/internal/config"
+	"github.com/fnos-editor/server/internal/processlock"
 )
 
 func main() {
@@ -27,6 +29,18 @@ func main() {
 	if err := cfg.EnsureDirs(); err != nil {
 		log.Fatalf("initialize application directories: %v", err)
 	}
+
+	// Acquire this before touching the socket. A concurrent app-center start
+	// and a self-update helper must never create two resident backends.
+	instanceLock, err := processlock.Acquire(filepath.Join(cfg.PkgVar, "server.lock"))
+	if errors.Is(err, processlock.ErrAlreadyRunning) {
+		log.Println("fnos-editor is already running; duplicate instance skipped")
+		return
+	}
+	if err != nil {
+		log.Fatalf("initialize single-instance lock: %v", err)
+	}
+	defer instanceLock.Close()
 
 	_ = os.Remove(cfg.SocketPath)
 

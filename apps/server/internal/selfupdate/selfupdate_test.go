@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -352,6 +353,23 @@ func TestGiteeFailureFallsBackToPrimary(t *testing.T) {
 	}
 	if string(data) != string(payload) {
 		t.Fatalf("fallback package mismatch, got %q", data)
+	}
+}
+
+func TestRestartScriptReapsOldListenersBeforeStarting(t *testing.T) {
+	target := testTarget(t)
+	script := restartScript(target, 12345)
+	for _, expected := range []string{
+		"old_pid=12345",
+		`kill -0 "$old_pid"`,
+		"for proc in /proc/[0-9]*",
+		target.BinaryPath + " (deleted)",
+		`kill -TERM "$pid"`,
+		"exec " + strconv.Quote(target.BinaryPath),
+	} {
+		if !strings.Contains(script, expected) {
+			t.Fatalf("restart script missing %q:\n%s", expected, script)
+		}
 	}
 }
 

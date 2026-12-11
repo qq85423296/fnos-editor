@@ -274,16 +274,44 @@ func installBinary(binaryPath string, content []byte) error {
 	return os.Rename(staging, binaryPath)
 }
 
-// restartViaHelper spawns a detached helper that records its PID, waits for
-// the old process to exit, clears the stale socket and execs the new binary
-// with the same arguments and environment. /bin/sh is used explicitly because
-// the fnOS application environment may not include a shell in PATH.
-func restartViaHelper(target Target) error {
-	script := fmt.Sprintf(
-		`echo $$ > %q; sleep 1; rm -f %q; exec %q -socket %q >> %q 2>&1`,
-		target.PidFile, target.Socket, target.BinaryPath, target.Socket, target.LogFile,
+// restartScript waits for the outgoing server, cleans up orphaned instances
+// left by older releases, and only then starts the replacement. Removing the
+// socket without terminating its old listener leaves an invisible resident
+// process on every update.
+func restartScript(target Target, oldPID int) string {
+	return fmt.Sprintf(
+		`echo $$ > %q
+old_pid=%d
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if ! kill -0 "$old_pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+if kill -0 "$old_pid" 2>/dev/null; then
+  kill -TERM "$old_pid" 2>/dev/null || true
+  sleep 1
+fi
+for proc in /proc/[0-9]*; do
+  pid=${proc##*/}
+  [ "$pid" = "$$" ] && continue
+  executable=$(readlink "$proc/exe" 2>/dev/null) || continue
+  if [ "$executable" = %q ] || [ "$executable" = %q ]; then
+    kill -TERM "$pid" 2>/dev/null || true
+  fi
+done
+sleep 1
+rm -f %q
+exec %q -socket %q >> %q 2>&1`,
+		target.PidFile, oldPID, target.BinaryPath, target.BinaryPath+" (deleted)",
+		target.Socket, target.BinaryPath, target.Socket, target.LogFile,
 	)
-	cmd := exec.Command("/bin/sh", "-c", script)
+}
+
+// restartViaHelper spawns a detached helper that records its PID, waits for
+// the old process to exit, reaps old listeners and execs the new binary with
+// the same arguments and environment. /bin/sh is used explicitly because the
+// fnOS application environment may not include a shell in PATH.
+func restartViaHelper(target Target) error {
+	cmd := exec.Command("/bin/sh", "-c", restartScript(target, os.Getpid()))
 	cmd.Env = os.Environ()
 	cmd.Dir = filepath.Dir(target.BinaryPath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
