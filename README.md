@@ -1,6 +1,6 @@
 # 文档编辑器（fnOS Editor）
 
-面向飞牛 fnOS 的原生文本、代码与 Markdown 编辑器。前端使用 React、TypeScript 和 CodeMirror 6，后端使用 Go，通过 fnOS 统一网关与 Unix Socket 提供文件服务。
+面向飞牛 fnOS 的原生文本、代码与 Markdown 编辑器。前端使用 React、TypeScript 和 CodeMirror 6，后端使用 Go；商店版通过统一网关与 Unix Socket 提供单实例文件服务，Root 本地版通过 CGI 按需执行、请求后退出。
 
 [![CI](https://github.com/qq85423296/fnos-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/qq85423296/fnos-editor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -137,9 +137,16 @@ bash scripts/build-signed-store.sh
 
 ## 在线更新与更新日志
 
+### 两种运行模式
+
+- **商店版**：`run-as=package`，一个 Socket 后端实例，保留系统授权目录和 UID ACL 复核；
+- **Root 本地版**：fnOS CGI 按需启动，每个请求完成后退出，无应用专属常驻进程；会话、草稿和幂等状态使用私有文件与跨进程锁保存。
+
+CGI 不注入 `TRIM_API_TOKEN`，因此不能把需要后端 token 的商店授权链路直接搬入 CGI。方案边界见 [ADR-007](docs/decisions/ADR-007-cgi-on-demand.md)。
+
 应用支持两种更新方式：
 
-**应用内一键更新（推荐，管理员）**：左下角“检查更新”发现新版本后，直接点击“立即更新”。应用自动完成下载（jsDelivr CDN）→ 校验（SHA256／应用名／架构／签名信息）→ 安装 → 自动重启，全程无需更新飞牛系统。更新包发布在仓库 `update/packages/`，元数据由 `update/latest.json` 描述：
+**应用内一键更新（推荐，管理员）**：左下角“检查更新”发现新版本后，直接点击“立即更新”。应用自动完成下载（优先 Gitee，备用 jsDelivr CDN）→ 校验（SHA256／应用名／架构／签名信息）→ 安装。Socket 版自动重启；CGI 版使用短期更新任务，完成后任务退出，无需重启服务。更新包发布在仓库 `update/packages/`，元数据由 `update/latest.json` 描述：
 
 ```text
 https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
@@ -148,15 +155,21 @@ https://raw.githubusercontent.com/qq85423296/fnos-editor/main/update/latest.json
 **发布新版本流程**（开发者）：
 
 ```bash
-# 1. 修改版本号后构建签名包
+# 1. 修改版本号后构建签名 Socket 商店包
 bash scripts/build-signed-store.sh
-# 2. 复制双架构包到分发目录
+# 2. 构建签名 CGI Root 包
+FNOS_EDITOR_SIGN=1 FNOS_EDITOR_KEY=/secure/developer.key FNOS_EDITOR_CERT=/secure/developer.crt bash scripts/build-root-fpk.sh
+# 3. 复制标准和 Root 双架构包到分发目录
 cp build/store/x86/fnos-editor.fpk update/packages/fnos-editor-x86.fpk
 cp build/store/arm/fnos-editor.fpk update/packages/fnos-editor-arm.fpk
-# 3. 更新 update/latest.json（version、sha256、jsDelivr tag URL）
-# 4. 提交并打 tag 推送（tag 必须包含包文件）
+cp build/root/x86/fnos-editor-root.fpk update/packages/fnos-editor-root-x86.fpk
+cp build/root/arm/fnos-editor-root.fpk update/packages/fnos-editor-root-arm.fpk
+# 4. 更新 latest.json（version、sha256、双平台 tag URL；Root 包带 manifestVersion）
+# 5. 提交并打 tag（tag 必须包含包文件），用 scripts/push-both.sh 同步 GitHub 与 Gitee
 git add update/ && git commit -m 'chore: release <version>'
-git tag v<version> && git push origin main v<version>
+git tag v<version>
+bash scripts/push-both.sh main
+bash scripts/push-both.sh v<version>
 ```
 
 安全边界：更新源仅允许 HTTPS（loopback HTTP 仅测试）；下载包强制 SHA256 比对；解包后校验 manifest 应用名／版本／架构与签名信息，拒绝路径穿越；执行安装要求管理员会话。

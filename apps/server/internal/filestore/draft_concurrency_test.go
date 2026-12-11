@@ -15,7 +15,10 @@ func newDraftFixture(t *testing.T) (*Store, types.FileSession) {
 	cfg.PkgVar = t.TempDir()
 	store := NewStore(cfg)
 	root := store.AddRoot(types.Root{UID: 1000, Kind: "directory", AbsPath: "/fixture/root"})
-	session := store.CreateSession(root.RootID, "a.txt", "/fixture/root/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8", EOL: "LF"}, "disk", 1000)
+	session, err := store.CreateSession(root.RootID, "a.txt", "/fixture/root/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8", EOL: "LF"}, "disk", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return store, session
 }
 

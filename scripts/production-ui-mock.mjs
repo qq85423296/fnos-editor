@@ -5,12 +5,17 @@ import path from 'node:path';
 const dist = path.resolve('apps/web/dist');
 const gatewayAppName = process.env.POC_GATEWAY_APPNAME || 'fnos-editor';
 const gatewayPrefix = `/app/${gatewayAppName}`;
+const cgiBuild = process.env.POC_CGI_BUILD === '1';
+const registeredAppName = process.env.POC_APP_NAME || 'com.qq85423296.fnos-editor';
+const apiPrefix = cgiBuild ? `/cgi/ThirdParty/${registeredAppName}/api.cgi/api/v1/` : `${gatewayPrefix}/api/v1/`;
+const entryPrefix = cgiBuild ? `/cgi/ThirdParty/${registeredAppName}/index.cgi/` : `${gatewayPrefix}/`;
 const checks = [];
 let dialogDecision = true;
 let draftCalls = 0;
 let conflictOnce = false;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const page = await (await fetch('http://127.0.0.1:16002/json/new?about:blank', { method: 'PUT' })).json();
+const cdpEndpoint = process.env.CDP_ENDPOINT || 'http://127.0.0.1:37002';
+const page = await (await fetch(`${cdpEndpoint}/json/new?about:blank`, { method: 'PUT' })).json();
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let id = 0;
 const pending = new Map();
@@ -47,6 +52,7 @@ await new Promise((resolve, reject) => {
 });
 await send('Page.enable');
 await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
 const host = process.env.POC_HOST || '127.0.0.1';
 await send('Page.navigate', { url: `http://${host}:5666/` });
 await sleep(100);
@@ -176,7 +182,7 @@ const interval = setInterval(async () => {
       const url = new URL(request.request.url);
       let body;
       let type = 'application/json';
-      if (url.pathname.startsWith(`${gatewayPrefix}/api/v1/`)) {
+      if (url.pathname.startsWith(apiPrefix)) {
         const result = api(url.pathname + url.search, request.request.method, request.request.postData);
         if (result.__networkError) {
           await send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
@@ -184,11 +190,11 @@ const interval = setInterval(async () => {
         }
         body = JSON.stringify(result.__body ?? { data: result });
         var responseStatus = result.__status || 200;
-      } else if (url.pathname === `${gatewayPrefix}/` || url.pathname === gatewayPrefix) {
+      } else if (url.pathname === entryPrefix || url.pathname === entryPrefix.slice(0, -1)) {
         body = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
         type = 'text/html';
-      } else if (url.pathname.startsWith(`${gatewayPrefix}/assets/`)) {
-        const file = path.join(dist, url.pathname.slice(`${gatewayPrefix}/`.length));
+      } else if (url.pathname.startsWith(entryPrefix)) {
+        const file = path.join(dist, url.pathname.slice(entryPrefix.length));
         body = fs.readFileSync(file);
         type = contentType(file);
       } else {
@@ -205,7 +211,7 @@ const interval = setInterval(async () => {
   }
 }, 10);
 
-await send('Page.navigate', { url: `http://${host}:5666${gatewayPrefix}/?path=${encodeURIComponent(targetPath)}` });
+await send('Page.navigate', { url: `http://${host}:5666${entryPrefix}?path=${encodeURIComponent(targetPath)}` });
 await sleep(2500);
 const initial = await evaluate(`({editor:document.querySelector('.cm-content')?.textContent||'',title:document.querySelector('.inline-tab.active .inline-tab-main')?.textContent||document.querySelector('.current-file')?.textContent||'',body:document.body.innerText})`);
 if (process.env.POC_AUTH_EXPIRED === '1') {

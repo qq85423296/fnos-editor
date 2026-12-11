@@ -56,6 +56,9 @@ def main() -> int:
     parser.add_argument("--arch", choices=("x86", "arm"), required=True)
     parser.add_argument("--source-manifest", type=Path, required=True)
     parser.add_argument("--allow-unsigned", action="store_true")
+    parser.add_argument("--runtime", choices=("socket", "cgi"), default="socket")
+    parser.add_argument("--allow-root", action="store_true")
+    parser.add_argument("--expected-version")
     args = parser.parse_args()
 
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.app_name) is not None, "Invalid registered appname")
@@ -76,7 +79,8 @@ def main() -> int:
         manifest = parse_manifest(outer_bytes("manifest"))
         source_manifest = parse_manifest(args.source_manifest.read_bytes())
         require(manifest.get("appname") == args.app_name, "manifest.appname does not match the registered application")
-        require(manifest.get("version") == source_manifest.get("version"), "FPK version differs from packaging/fnos/manifest")
+        expected_version = args.expected_version or source_manifest.get("version")
+        require(manifest.get("version") == expected_version, "FPK version differs from the expected package version")
         require(manifest.get("platform") == args.arch, f"FPK platform must be {args.arch}")
         require(manifest.get("source") == "thirdparty", "source must be thirdparty")
         require(manifest.get("desktop_uidir") == "ui", "desktop_uidir must be ui")
@@ -85,7 +89,11 @@ def main() -> int:
             require(bool(manifest.get(field)), f"manifest.{field} is required")
 
         privilege = json.loads(outer_bytes("config/privilege"))
-        require(privilege.get("defaults", {}).get("run-as") == "package", "Store package must run as package, not root")
+        actual_runtime_user = privilege.get("defaults", {}).get("run-as")
+        if args.allow_root:
+            require(actual_runtime_user == "root", "Root CGI variant must explicitly run as root")
+        else:
+            require(actual_runtime_user == "package", "Store package must run as package, not root")
         resource = json.loads(outer_bytes("config/resource"))
         scopes = set(resource.get("api-scope", []))
         require({"trim.file.userAccess", "trim.file.userAcl", "trim.file.path"} <= scopes, "Required file authorization scopes are missing")
@@ -113,11 +121,17 @@ def main() -> int:
             require(entry_id in entries, "desktop_applaunchname does not match app/ui/config")
             require(len(entries) == 1, "The store package should expose exactly one editor entry")
             entry = entries[entry_id]
-            expected_prefix = f"/app/{args.gateway_name}"
-            require(entry.get("gatewayPrefix") == expected_prefix, "gatewayPrefix must use the URL-safe gateway name")
-            require(entry.get("url") == expected_prefix, "Entry url must use the URL-safe gateway name")
-            require("." not in expected_prefix, "Public gateway path must not contain dots")
-            require(entry.get("gatewaySocket") == "app.sock", "gatewaySocket must be app.sock")
+            if args.runtime == "socket":
+                expected_prefix = f"/app/{args.gateway_name}"
+                require(entry.get("gatewayPrefix") == expected_prefix, "gatewayPrefix must use the URL-safe gateway name")
+                require(entry.get("url") == expected_prefix, "Entry url must use the URL-safe gateway name")
+                require("." not in expected_prefix, "Public gateway path must not contain dots")
+                require(entry.get("gatewaySocket") == "app.sock", "gatewaySocket must be app.sock")
+            else:
+                expected_prefix = f"/cgi/ThirdParty/{args.app_name}"
+                require(entry.get("url") == expected_prefix + "/index.cgi/", "CGI entry url must use index.cgi/")
+                require("gatewayPrefix" not in entry and "gatewaySocket" not in entry, "CGI entry must not register a gateway socket")
+                require(manifest.get("ctl_stop") == "false", "On-demand CGI package must hide resident-service controls")
             require(entry.get("type") == "iframe", "Desktop entry must remain an iframe")
             require(entry.get("title") == "文档编辑器", "Unexpected store display title")
             require(entry.get("allUsers") is True, "The per-user editor entry should be available to all users")
@@ -135,7 +149,13 @@ def main() -> int:
 
             require(b"<div id=\"root\"></div>" in app_bytes("ui/dist/index.html"), "Frontend index.html is incomplete")
             scripts = b"\n".join(app_bytes(name) for name in sorted(app_names) if name.startswith("ui/dist/assets/") and name.endswith(".js"))
-            require(args.gateway_name.encode() in scripts, "Compiled frontend does not contain the safe gateway name")
+            if args.runtime == "socket":
+                require(args.gateway_name.encode() in scripts, "Compiled frontend does not contain the safe gateway name")
+            else:
+                require(expected_prefix.encode() in scripts, "Compiled frontend does not contain the CGI application path")
+                for cgi in ("index.cgi", "api.cgi"):
+                    require(bool(app.getmember(f"ui/{cgi}").mode & 0o111), f"ui/{cgi} must be executable")
+                    require(b"-cgi" in app_bytes(f"ui/{cgi}"), f"ui/{cgi} does not invoke on-demand mode")
             old_public_route = f"/app/{args.app_name}".encode()
             if b"." in args.app_name.encode():
                 require(old_public_route not in scripts, "Compiled frontend still contains the old dotted public route")
@@ -181,8 +201,8 @@ def main() -> int:
             require(signature.get("certificate_sha256") == fingerprint, "Signature certificate fingerprint mismatch")
 
     print(
-        f"OK {args.arch}: app={args.app_name}, version={manifest['version']}, "
-        f"gateway=/app/{args.gateway_name}, icons=64/256+routed, "
+        f"OK {args.arch}: app={args.app_name}, version={manifest['version']}, runtime={args.runtime}, "
+        f"icons=64/256+routed, "
         f"checksums={len(files)}, signed={signed}, bytes={args.fpk.stat().st_size}"
     )
     return 0

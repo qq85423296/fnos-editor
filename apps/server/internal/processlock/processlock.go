@@ -40,6 +40,15 @@ func Acquire(path string) (*Lock, error) {
 	return &Lock{file: file}, nil
 }
 
+// InheritFile returns the locked descriptor for exec.Cmd.ExtraFiles. The
+// detached child then keeps the same flock until it exits.
+func (l *Lock) InheritFile() *os.File {
+	if l == nil {
+		return nil
+	}
+	return l.file
+}
+
 // ReapOthers terminates older servers for the same executable after the
 // caller has acquired the instance lock. It is intentionally best-effort:
 // processes owned by another UID may be invisible or reject signals, and that

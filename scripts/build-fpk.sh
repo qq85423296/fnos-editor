@@ -54,6 +54,9 @@ for arch in x86 arm; do
   cp "$ROOT_DIR/packaging/fnos/ICON_256.PNG" "$PKG_DIR/"
   cp "$BUILD_DIR/$arch/fnos-editor-server" "$PKG_DIR/app/server"
   cp -r "$BUILD_DIR/$arch/ui" "$PKG_DIR/app/ui/dist"
+  # Generic debug builds retain the Socket runtime. CGI belongs only to the
+  # explicitly built Root on-demand variant.
+  rm -f "$PKG_DIR/app/ui/index.cgi" "$PKG_DIR/app/ui/api.cgi" "$PKG_DIR/cmd/main.cgi"
   chmod +x "$PKG_DIR/app/server" "$PKG_DIR/cmd/"*
 
   if [ "$arch" = arm ]; then

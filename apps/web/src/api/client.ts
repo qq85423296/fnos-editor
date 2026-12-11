@@ -14,7 +14,10 @@ import type {
 
 const APP_NAME = import.meta.env.VITE_FNOS_EDITOR_APPNAME || 'fnos-editor';
 const GATEWAY_APP_NAME = import.meta.env.VITE_FNOS_EDITOR_GATEWAY_APPNAME || APP_NAME.replaceAll('.', '-');
-const BASE = `/app/${GATEWAY_APP_NAME}/api/v1`;
+const CGI_BUILD = import.meta.env.VITE_FNOS_EDITOR_CGI === '1';
+const BASE = CGI_BUILD
+  ? `/cgi/ThirdParty/${APP_NAME}/api.cgi/api/v1`
+  : `/app/${GATEWAY_APP_NAME}/api/v1`;
 
 function generateRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

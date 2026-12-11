@@ -4,7 +4,10 @@ export const trimApp = new TrimApp();
 
 const APP_NAME = import.meta.env.VITE_FNOS_EDITOR_APPNAME || 'fnos-editor';
 const GATEWAY_APP_NAME = import.meta.env.VITE_FNOS_EDITOR_GATEWAY_APPNAME || APP_NAME.replaceAll('.', '-');
-const AUTH_CALLBACK_URL = `/app/${GATEWAY_APP_NAME}/callback.html`;
+const CGI_BUILD = import.meta.env.VITE_FNOS_EDITOR_CGI === '1';
+const AUTH_CALLBACK_URL = CGI_BUILD
+  ? `/cgi/ThirdParty/${APP_NAME}/index.cgi/callback.html`
+  : `/app/${GATEWAY_APP_NAME}/callback.html`;
 const AUTH_STATE_KEY = 'fnos-editor-auth-state';
 const AUTH_MESSAGE_TYPE = 'fnos-editor:auth-result';
 

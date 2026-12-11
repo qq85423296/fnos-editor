@@ -50,7 +50,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "$BUILD_DIR/a
 
 echo "=== Building root-variant frontend ==="
 cd "$ROOT_DIR/apps/web"
-VITE_FNOS_EDITOR_APPNAME="$STORE_APPNAME" VITE_FNOS_EDITOR_GATEWAY_APPNAME="$STORE_GATEWAY_APPNAME" npm run build
+VITE_FNOS_EDITOR_CGI=1 VITE_FNOS_EDITOR_APPNAME="$STORE_APPNAME" VITE_FNOS_EDITOR_GATEWAY_APPNAME="$STORE_GATEWAY_APPNAME" npm run build
 cp -r dist "$BUILD_DIR/x86/ui"
 cp -r dist "$BUILD_DIR/arm/ui"
 
@@ -62,6 +62,9 @@ for arch in x86 arm; do
   cp -r "$ROOT_DIR/packaging/fnos/config" "$PKG_DIR/"
   cp -r "$ROOT_DIR/packaging/fnos/app" "$PKG_DIR/"
   cp -r "$ROOT_DIR/packaging/fnos/cmd" "$PKG_DIR/"
+  cp "$ROOT_DIR/packaging/fnos/cmd/main.cgi" "$PKG_DIR/cmd/main"
+  rm -f "$PKG_DIR/cmd/main.cgi"
+  cp "$ROOT_DIR/packaging/fnos/ui-config.cgi" "$PKG_DIR/app/ui/config"
   cp -r "$ROOT_DIR/packaging/fnos/wizard" "$PKG_DIR/"
   cp "$ROOT_DIR/packaging/fnos/ICON.PNG" "$PKG_DIR/"
   cp "$ROOT_DIR/packaging/fnos/ICON_256.PNG" "$PKG_DIR/"
@@ -73,10 +76,15 @@ for arch in x86 arm; do
   # Same application identity as the store package.
   sed -i "s/^appname=.*/appname=$STORE_APPNAME/" "$PKG_DIR/manifest"
   sed -i "s/^version=.*/version=$ROOT_VERSION/" "$PKG_DIR/manifest"
+  sed -i 's/^ctl_stop=.*/ctl_stop=false/' "$PKG_DIR/manifest"
   sed -i "s/^desktop_applaunchname=.*/desktop_applaunchname=$STORE_APPNAME.main/" "$PKG_DIR/manifest"
   sed -i "s/\"fnos-editor\.main\"/\"$STORE_APPNAME.main\"/" "$PKG_DIR/app/ui/config"
-  sed -i "s#/app/fnos-editor#/app/$STORE_GATEWAY_APPNAME#g" "$PKG_DIR/app/ui/config"
+  sed -i "s#/cgi/ThirdParty/fnos-editor#/cgi/ThirdParty/$STORE_APPNAME#g" "$PKG_DIR/app/ui/config"
   sed -i 's/"title": "飞牛编辑器"/"title": "文档编辑器"/' "$PKG_DIR/app/ui/config"
+  for cgi in index.cgi api.cgi; do
+    sed -i "s/^APP_NAME=.*/APP_NAME=$STORE_APPNAME/" "$PKG_DIR/app/ui/$cgi"
+    sed -i "s/^export FNOS_EDITOR_GATEWAY_APPNAME=.*/export FNOS_EDITOR_GATEWAY_APPNAME=$STORE_GATEWAY_APPNAME/" "$PKG_DIR/app/ui/$cgi"
+  done
   # Root variant: privilege stays run-as root (the packaging default) and the
   # store-mode env flag is intentionally NOT injected.
   sed -i "/^BINARY=/a export TRIM_APPNAME=$STORE_APPNAME" "$PKG_DIR/cmd/main"
@@ -84,7 +92,7 @@ for arch in x86 arm; do
   if [ "$arch" = arm ]; then
     sed -i 's/^platform=x86$/platform=arm/' "$PKG_DIR/manifest"
   fi
-  chmod +x "$PKG_DIR/app/server" "$PKG_DIR/cmd/"*
+  chmod +x "$PKG_DIR/app/server" "$PKG_DIR/app/ui/index.cgi" "$PKG_DIR/app/ui/api.cgi" "$PKG_DIR/cmd/"*
 
   pushd "$BUILD_DIR/$arch" >/dev/null
   if [ "${FNOS_EDITOR_SIGN:-0}" = 1 ]; then
@@ -100,6 +108,20 @@ for arch in x86 arm; do
     exit 1
   fi
   mv "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" "$BUILD_DIR/$arch/fnos-editor-root.fpk"
+  verify_args=(
+    "$BUILD_DIR/$arch/fnos-editor-root.fpk"
+    --app-name "$STORE_APPNAME"
+    --gateway-name "$STORE_GATEWAY_APPNAME"
+    --arch "$arch"
+    --source-manifest "$ROOT_DIR/packaging/fnos/manifest"
+    --runtime cgi
+    --allow-root
+    --expected-version "$ROOT_VERSION"
+  )
+  if [ "${FNOS_EDITOR_SIGN:-0}" != 1 ]; then
+    verify_args+=(--allow-unsigned)
+  fi
+  python3 "$ROOT_DIR/scripts/verify-store-fpk.py" "${verify_args[@]}"
   popd >/dev/null
 done
 

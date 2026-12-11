@@ -40,7 +40,11 @@ func (r *Router) applyUpdate(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	arch := selfupdate.CurrentArch()
-	raw, ok := result.Latest.Packages[arch]
+	packageKey := arch
+	if r.cfg.RootRuntime && !r.cfg.StoreMode {
+		packageKey = "root-" + arch
+	}
+	raw, ok := result.Latest.Packages[packageKey]
 	if !ok || len(raw) == 0 {
 		r.writeError(w, req, http.StatusNotFound, "PACKAGE_UNAVAILABLE", "更新源没有当前架构的安装包")
 		return

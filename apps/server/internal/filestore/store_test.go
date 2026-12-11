@@ -33,7 +33,10 @@ func TestDraftPersistenceRestoresByUIDAndAuthorizedFile(t *testing.T) {
 	cfg.PkgVar = t.TempDir()
 	store := NewStore(cfg)
 	root := store.AddRoot(types.Root{UID: 1000, Kind: "directory", DisplayName: "docs", AbsPath: "/vol1/1000/docs"})
-	session := store.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 1000)
+	session, err := store.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
 	draft := types.Draft{
 		BaseRevision: "rev1", ClientRevision: 3, ServerRevision: 2,
 		Format: types.DocumentFormat{Encoding: "UTF-8"}, Content: "private draft", SavedAt: time.Now(), UID: 1000,
@@ -66,12 +69,18 @@ func TestDraftPersistenceRestoresByUIDAndAuthorizedFile(t *testing.T) {
 	if _, ok := restored.GetDraft(session.ID, 2000); ok {
 		t.Fatal("another UID must not read the persisted draft")
 	}
-	reopened := restored.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 1000)
+	reopened, err := restored.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if reopened.Draft == nil || reopened.Draft.Content != "private draft" || reopened.Draft.FileSessionID != reopened.ID {
 		t.Fatalf("reopened session did not recover its draft: %+v", reopened.Draft)
 	}
 
-	otherSession := restored.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 2000)
+	otherSession, err := restored.CreateSession(root.RootID, "notes/a.txt", "/vol1/1000/docs/notes/a.txt", types.FileMeta{}, types.DocumentFormat{Encoding: "UTF-8"}, "original", 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
 	otherDraft := draft
 	otherDraft.UID = 2000
 	otherDraft.Content = "other user"
@@ -101,8 +110,11 @@ func TestDraftPersistenceRejectsSymlinkRootWithoutMemoryOnlySuccess(t *testing.T
 		t.Fatal(err)
 	}
 	store := NewStore(cfg)
-	session := store.CreateSession("root_test", "a.txt", "/vol1/1000/a.txt", types.FileMeta{}, types.DocumentFormat{}, "", 1000)
-	_, err := store.SaveDraft(session.ID, types.Draft{UID: 1000, Content: "must not escape", SavedAt: time.Now()})
+	session, err := store.CreateSession("root_test", "a.txt", "/vol1/1000/a.txt", types.FileMeta{}, types.DocumentFormat{}, "", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.SaveDraft(session.ID, types.Draft{UID: 1000, Content: "must not escape", SavedAt: time.Now()})
 	if err == nil {
 		t.Fatal("symlink draft root must be rejected")
 	}

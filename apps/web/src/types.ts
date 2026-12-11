@@ -86,6 +86,7 @@ export interface UpdatePackage {
   url: string;
   size: number;
   sha256: string;
+  manifestVersion?: string;
 }
 
 export interface UpdateMetadata {

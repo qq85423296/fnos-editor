@@ -13,11 +13,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/fnos-editor/server/internal/config"
 )
 
 const (
@@ -32,6 +35,9 @@ type PackageRef struct {
 	Gitee  string `json:"gitee,omitempty"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
+	// ManifestVersion differs for the manually installable Root variant; the
+	// visible runtime version remains the shared release version.
+	ManifestVersion string `json:"manifestVersion,omitempty"`
 }
 
 // Progress is the user-visible state of an in-flight self update.
@@ -41,6 +47,7 @@ type Progress struct {
 	Error      string    `json:"error,omitempty"`
 	Downloaded int64     `json:"downloaded,omitempty"` // bytes received in the active download
 	Total      int64     `json:"total,omitempty"`      // expected package size in bytes
+	JobPID     int       `json:"jobPid,omitempty"`     // short-lived CGI update worker
 	StartedAt  time.Time `json:"startedAt,omitempty"`
 	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 }
@@ -57,6 +64,31 @@ type Target struct {
 	LogFile string
 	// AppName pins the expected manifest appname of update packages.
 	AppName string
+	// Detached runs CGI updates in a short-lived child instead of restarting a
+	// resident service. ProgressFile shares state across independent requests.
+	Detached     bool
+	ProgressFile string
+}
+
+// TargetForConfig resolves both legacy socket and on-demand CGI update paths.
+func TargetForConfig(cfg *config.Config) Target {
+	appDest := os.Getenv("TRIM_APPDEST")
+	if appDest == "" {
+		appDest = "/var/apps/" + cfg.AppName + "/target"
+	}
+	target := Target{
+		BinaryPath: filepath.Join(appDest, "server"),
+		UIDir:      cfg.WebUIDir(),
+		PidFile:    filepath.Join(cfg.PkgVar, "app.pid"),
+		Socket:     cfg.SocketPath,
+		LogFile:    filepath.Join(cfg.LogDir(), "app.log"),
+		AppName:    cfg.AppName,
+		Detached:   cfg.CGIMode,
+	}
+	if cfg.CGIMode {
+		target.ProgressFile = filepath.Join(cfg.UpdateDir(), "progress.json")
+	}
+	return target
 }
 
 // Manager serializes self updates and exposes progress.
@@ -84,9 +116,8 @@ func CurrentArch() string {
 // Busy reports whether an update is running. The "installed" phase is busy: it
 // is waiting for the restart trigger.
 func (m *Manager) Busy() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	switch m.progress.Phase {
+	p := m.Progress()
+	switch p.Phase {
 	case "idle", "", "done", "failed":
 		return false
 	default:
@@ -106,6 +137,9 @@ func NewManager(target Target) *Manager {
 // Progress returns the current update state. Byte counters are only exposed
 // while a download is active so stale numbers never leak into other phases.
 func (m *Manager) Progress() Progress {
+	if m.target.ProgressFile != "" {
+		return m.readSharedProgress()
+	}
 	m.mu.Lock()
 	p := m.progress
 	m.mu.Unlock()
@@ -118,14 +152,17 @@ func (m *Manager) Progress() Progress {
 
 func (m *Manager) setPhase(phase, version, errMsg string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.progress = Progress{
 		Phase:     phase,
 		Version:   version,
 		Error:     errMsg,
+		JobPID:    m.progress.JobPID,
 		StartedAt: m.progress.StartedAt,
 		UpdatedAt: time.Now(),
 	}
+	p := m.progress
+	m.mu.Unlock()
+	m.persistProgress(p)
 }
 
 // Busy reports whether an update is running.
@@ -146,6 +183,9 @@ func (m *Manager) Apply(ref PackageRef, version string) error {
 	if ref.SHA256 == "" {
 		return errors.New("更新源缺少 SHA256 校验值")
 	}
+	if m.target.Detached {
+		return m.startDetached(ref, version)
+	}
 	m.mu.Lock()
 	m.progress = Progress{Phase: "downloading", Version: version, StartedAt: time.Now(), UpdatedAt: time.Now()}
 	m.mu.Unlock()
@@ -158,18 +198,26 @@ func (m *Manager) Apply(ref PackageRef, version string) error {
 	return nil
 }
 
-func (m *Manager) run(ctx context.Context, ref PackageRef, version string) error {
+func (m *Manager) installPackage(ctx context.Context, ref PackageRef, version string) error {
 	data, err := m.download(ctx, ref)
 	if err != nil {
 		return fmt.Errorf("下载更新包失败: %w", err)
 	}
 	m.setPhase("verifying", version, "")
-	pkg, err := ParsePackage(data, m.target.AppName, version, CurrentArch())
+	manifestVersion := version
+	if ref.ManifestVersion != "" {
+		manifestVersion = ref.ManifestVersion
+	}
+	pkg, err := ParsePackage(data, m.target.AppName, manifestVersion, CurrentArch())
 	if err != nil {
 		return err
 	}
 	m.setPhase("installing", version, "")
-	if err := pkg.Install(m.target); err != nil {
+	return pkg.Install(m.target)
+}
+
+func (m *Manager) run(ctx context.Context, ref PackageRef, version string) error {
+	if err := m.installPackage(ctx, ref, version); err != nil {
 		return err
 	}
 	// The install is complete. Give the frontend a chance to restart through

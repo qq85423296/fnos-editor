@@ -20,6 +20,7 @@ type Config struct {
 	IsAdmin     bool
 	Version     string
 	StoreMode   bool
+	CGIMode     bool
 	// RootRuntime is the actual process privilege, not a client-controlled flag.
 	RootRuntime bool
 }
@@ -38,8 +39,9 @@ func Load() *Config {
 		APISocket:   envOr("TRIM_API_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		UID:         uid,
 		IsAdmin:     isAdmin,
-		Version:     "0.13.48",
+		Version:     "0.13.54",
 		StoreMode:   os.Getenv("FNOS_EDITOR_STORE") == "1",
+		CGIMode:     os.Getenv("FNOS_EDITOR_CGI") == "1",
 		RootRuntime: os.Getuid() == 0,
 	}
 }
@@ -66,6 +68,22 @@ func (c *Config) LogDir() string {
 
 func (c *Config) RootsFile() string {
 	return filepath.Join(c.PkgVar, "roots.json")
+}
+
+func (c *Config) SessionDir() string {
+	return filepath.Join(c.PkgVar, "sessions")
+}
+
+func (c *Config) IdempotencyDir() string {
+	return filepath.Join(c.PkgVar, "idempotency")
+}
+
+func (c *Config) MutationLockFile() string {
+	return filepath.Join(c.PkgVar, "cgi-mutation.lock")
+}
+
+func (c *Config) UpdateDir() string {
+	return filepath.Join(c.PkgVar, "updates")
 }
 
 func (c *Config) WebUIDir() string {

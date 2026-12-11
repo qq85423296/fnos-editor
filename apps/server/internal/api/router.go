@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/fnos-editor/server/internal/config"
 	"github.com/fnos-editor/server/internal/encoding"
+	"github.com/fnos-editor/server/internal/filelock"
 	"github.com/fnos-editor/server/internal/filestore"
 	"github.com/fnos-editor/server/internal/fnosapi"
 	"github.com/fnos-editor/server/internal/middleware"
@@ -192,24 +194,14 @@ func (r *Router) writeAccessError(w http.ResponseWriter, req *http.Request, err 
 
 func NewRouter(cfg *config.Config) http.Handler {
 	r := &Router{
-		cfg:     cfg,
-		store:   filestore.NewStore(cfg),
-		fnosAPI: fnosapi.NewClient(cfg),
-		updates: updatecheck.New(cfg.Version, os.Getenv("FNOS_EDITOR_UPDATE_URL")),
-		selfUpdate: selfupdate.NewManager(selfupdate.Target{
-			BinaryPath: filepath.Join(appDest(cfg), "server"),
-			UIDir:      cfg.WebUIDir(),
-			PidFile:    filepath.Join(cfg.PkgVar, "app.pid"),
-			Socket:     cfg.SocketPath,
-			LogFile:    filepath.Join(cfg.LogDir(), "app.log"),
-			AppName:    cfg.AppName,
-		}),
+		cfg:        cfg,
+		store:      filestore.NewStore(cfg),
+		fnosAPI:    fnosapi.NewClient(cfg),
+		updates:    updatecheck.New(cfg.Version, os.Getenv("FNOS_EDITOR_UPDATE_URL")),
+		selfUpdate: selfupdate.NewManager(selfupdate.TargetForConfig(cfg)),
 	}
-	if unresolved, err := save.RecoverPendingWithPolicy(cfg.RecoveryDir(), r.recoveryTargetPolicy); err != nil {
-		for _, journal := range unresolved {
-			log.Printf("recovery required operation=%s target=%s backup=%s originalHash=%s newHash=%s", journal.OperationID, journal.TargetPath, journal.BackupPath, journal.OriginalHash, journal.NewHash)
-		}
-		log.Printf("startup recovery scan completed with errors: %v", err)
+	if !cfg.CGIMode {
+		r.recoverPending()
 	}
 
 	mux := http.NewServeMux()
@@ -240,10 +232,49 @@ func NewRouter(cfg *config.Config) http.Handler {
 	mux.HandleFunc("DELETE /app/{appname}/api/v1/file-sessions/{id}/draft", r.deleteDraft)
 	mux.HandleFunc("GET /app/{appname}/", r.serveUI)
 
-	// Apply middleware
+	// Apply middleware. CGI mutations use a shared file lock before refreshing
+	// state; update endpoints manage their own short-lived job instead.
+	if cfg.CGIMode {
+		handler := middleware.CSRFGuard(mux)
+		handler = r.cgiMutationGuard(handler)
+		return middleware.GatewayAuth(handler)
+	}
 	handler := middleware.GatewayAuth(mux)
 	handler = middleware.CSRFGuard(handler)
 	return handler
+}
+
+func (r *Router) recoverPending() {
+	if unresolved, err := save.RecoverPendingWithPolicy(r.cfg.RecoveryDir(), r.recoveryTargetPolicy); err != nil {
+		for _, journal := range unresolved {
+			log.Printf("recovery required operation=%s target=%s backup=%s originalHash=%s newHash=%s", journal.OperationID, journal.TargetPath, journal.BackupPath, journal.OriginalHash, journal.NewHash)
+		}
+		log.Printf("startup recovery scan completed with errors: %v", err)
+	}
+}
+
+func (r *Router) cgiMutationGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions ||
+			strings.HasPrefix(req.URL.Path, r.cfg.GatewayPrefix()+"/api/v1/updates/") {
+			next.ServeHTTP(w, req)
+			return
+		}
+		ctx, cancel := context.WithTimeout(req.Context(), 30*time.Second)
+		defer cancel()
+		lock, err := filelock.Acquire(ctx, r.cfg.MutationLockFile())
+		if err != nil {
+			r.writeError(w, req, http.StatusServiceUnavailable, "MUTATION_BUSY", "另一项文件操作尚未完成，请稍后重试")
+			return
+		}
+		defer lock.Close()
+		r.recoverPending()
+		if err := r.store.RefreshPersistent(); err != nil {
+			r.writeError(w, req, http.StatusInternalServerError, "STATE_REFRESH_FAILED", "应用状态读取失败，请重试")
+			return
+		}
+		next.ServeHTTP(w, req)
+	})
 }
 
 func (r *Router) writeJSON(w http.ResponseWriter, data interface{}) {
@@ -310,6 +341,7 @@ func (r *Router) capabilities(w http.ResponseWriter, req *http.Request) {
 		"encodings":  []string{"UTF-8", "UTF-16LE", "UTF-16BE", "GB18030"},
 		"thresholds": map[string]int64{"editMax": 5 * 1024 * 1024, "safeModeMax": 20 * 1024 * 1024},
 		"features":   map[string]bool{"markdown": true, "history": false, "collaboration": false},
+		"runtime":    map[string]bool{"onDemand": r.cfg.CGIMode},
 	})
 }
 
@@ -775,7 +807,11 @@ func (r *Router) createFileSession(w http.ResponseWriter, req *http.Request) {
 		MaxLineLength: int64(maxLineLength),
 	}
 
-	session := r.store.CreateSession(body.RootID, body.Path, absPath, meta, format, text, uid)
+	session, err := r.store.CreateSession(body.RootID, body.Path, absPath, meta, format, text, uid)
+	if err != nil {
+		r.writeError(w, req, http.StatusInternalServerError, "SESSION_PERSIST_FAILED", "无法保存文件会话，请检查应用数据目录")
+		return
+	}
 	w.Header().Set("ETag", meta.Revision)
 	r.writeJSON(w, session)
 }
@@ -1151,7 +1187,11 @@ func (r *Router) createFile(w http.ResponseWriter, req *http.Request) {
 		Deletable:   permissions.deletable,
 		Mode:        "edit",
 	}
-	session := r.store.CreateSession(body.RootID, relPath, absPath, meta, format, body.Content, uid)
+	session, err := r.store.CreateSession(body.RootID, relPath, absPath, meta, format, body.Content, uid)
+	if err != nil {
+		r.writeError(w, req, http.StatusInternalServerError, "SESSION_PERSIST_FAILED", "文件已保存，但无法保存会话，请重新打开文件")
+		return
+	}
 	r.store.RecordCreateIdempotency(uid, body.IdempotencyKey, fingerprint, session)
 	r.writeJSON(w, session)
 }

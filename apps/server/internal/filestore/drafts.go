@@ -266,6 +266,8 @@ func (s *Store) DeleteDraftByIdentity(uid int, rootID, relPath string) error {
 
 func (s *Store) loadDrafts() error {
 	root := s.cfg.DraftDir()
+	s.drafts = make(map[string]types.Draft)
+	s.draftLocations = make(map[string]draftIdentity)
 	info, err := os.Lstat(root)
 	if os.IsNotExist(err) {
 		return nil

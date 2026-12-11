@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"sort"
 	"sync"
@@ -60,6 +61,19 @@ func NewStore(cfg *config.Config) *Store {
 	_ = s.loadRoots()
 	_ = s.loadDrafts()
 	return s
+}
+
+// RefreshPersistent reloads shared state after this CGI request acquires the
+// installation-wide mutation lock.
+func (s *Store) RefreshPersistent() error {
+	if !s.cfg.CGIMode {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rootErr := s.loadRoots()
+	draftErr := s.loadDrafts()
+	return errors.Join(rootErr, draftErr)
 }
 
 func generateID(prefix string) string {
@@ -149,7 +163,10 @@ func (s *Store) RemoveRoot(rootID string, uid int) error {
 			delete(s.createIdempotency, key)
 		}
 	}
-	return s.saveRoots()
+	if err := s.saveRoots(); err != nil {
+		return err
+	}
+	return s.removeSessionFilesForRoot(rootID, uid)
 }
 
 func (s *Store) saveRoots() error {
@@ -164,7 +181,7 @@ func (s *Store) saveRoots() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.cfg.RootsFile(), data, 0o600)
+	return writePrivateAtomic(s.cfg.RootsFile(), data)
 }
 
 func (s *Store) loadRoots() error {
@@ -198,7 +215,7 @@ func (s *Store) loadRoots() error {
 
 // --- Sessions ---
 
-func (s *Store) CreateSession(rootID, relPath, absPath string, meta types.FileMeta, format types.DocumentFormat, content string, uid int) types.FileSession {
+func (s *Store) CreateSession(rootID, relPath, absPath string, meta types.FileMeta, format types.DocumentFormat, content string, uid int) (types.FileSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session := types.FileSession{
@@ -219,16 +236,33 @@ func (s *Store) CreateSession(rootID, relPath, absPath string, meta types.FileMe
 		session.Draft = &draft
 		s.sessions[session.ID] = session
 	}
-	return session
+	if err := s.writeSession(session); err != nil {
+		delete(s.sessions, session.ID)
+		return types.FileSession{}, fmt.Errorf("persist CGI session: %w", err)
+	}
+	return session, nil
 }
 
 func (s *Store) GetSession(sessionID string, uid int) (types.FileSession, bool) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	session, ok := s.sessions[sessionID]
-	if !ok || session.UID != uid {
+	s.mu.RUnlock()
+	if ok {
+		if session.UID != uid {
+			return types.FileSession{}, false
+		}
+		return session, true
+	}
+	if !s.cfg.CGIMode {
 		return types.FileSession{}, false
 	}
+	session, ok = s.loadSession(sessionID, uid)
+	if !ok {
+		return types.FileSession{}, false
+	}
+	s.mu.Lock()
+	s.sessions[sessionID] = session
+	s.mu.Unlock()
 	return session, true
 }
 
@@ -238,6 +272,7 @@ func (s *Store) UpdateSessionRevision(sessionID string, meta types.FileMeta) {
 	if session, ok := s.sessions[sessionID]; ok {
 		session.Meta = meta
 		s.sessions[sessionID] = session
+		_ = s.writeSession(session)
 	}
 }
 
@@ -254,6 +289,9 @@ func (s *Store) CheckSaveIdempotency(uid int, key, payloadHash string) (result t
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	record, ok := s.idempotency[saveIdempotencyMapKey(uid, key)]
+	if !ok && s.cfg.CGIMode {
+		record, ok = s.loadSaveIdempotency(uid, key)
+	}
 	if !ok {
 		return types.SaveResult{}, false, false
 	}
@@ -263,7 +301,13 @@ func (s *Store) CheckSaveIdempotency(uid int, key, payloadHash string) (result t
 func (s *Store) RecordSaveIdempotency(uid int, key, payloadHash string, result types.SaveResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.idempotency[saveIdempotencyMapKey(uid, key)] = idempotencyRecord{PayloadHash: payloadHash, Result: result}
+	record := idempotencyRecord{PayloadHash: payloadHash, Result: result}
+	s.idempotency[saveIdempotencyMapKey(uid, key)] = record
+	if s.cfg.CGIMode {
+		if err := s.saveSaveIdempotency(uid, key, record); err != nil {
+			log.Printf("persist save idempotency: %v", err)
+		}
+	}
 }
 
 func createIdempotencyMapKey(uid int, key string) string {
@@ -274,10 +318,17 @@ func (s *Store) CheckCreateIdempotency(uid int, key, payloadHash string) (sessio
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	record, ok := s.createIdempotency[createIdempotencyMapKey(uid, key)]
+	if !ok && s.cfg.CGIMode {
+		record, ok = s.loadCreateIdempotency(uid, key)
+	}
 	if !ok {
 		return types.FileSession{}, false, false
 	}
-	if _, alive := s.sessions[record.Session.ID]; !alive {
+	if s.cfg.CGIMode {
+		if _, alive := s.loadSession(record.Session.ID, uid); !alive {
+			return types.FileSession{}, false, false
+		}
+	} else if _, alive := s.sessions[record.Session.ID]; !alive {
 		return types.FileSession{}, false, false
 	}
 	return record.Session, true, record.PayloadHash == payloadHash
@@ -286,5 +337,11 @@ func (s *Store) CheckCreateIdempotency(uid int, key, payloadHash string) (sessio
 func (s *Store) RecordCreateIdempotency(uid int, key, payloadHash string, session types.FileSession) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.createIdempotency[createIdempotencyMapKey(uid, key)] = createIdempotencyRecord{PayloadHash: payloadHash, Session: session}
+	record := createIdempotencyRecord{PayloadHash: payloadHash, Session: session}
+	s.createIdempotency[createIdempotencyMapKey(uid, key)] = record
+	if s.cfg.CGIMode {
+		if err := s.saveCreateIdempotency(uid, key, record); err != nil {
+			log.Printf("persist create idempotency: %v", err)
+		}
+	}
 }

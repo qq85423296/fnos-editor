@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fnos-editor/server/internal/config"
 )
 
 func buildTestFPK(t *testing.T, appName, version, platform string, server []byte, ui map[string]string) []byte {
@@ -370,6 +372,70 @@ func TestRestartScriptReapsOldListenersBeforeStarting(t *testing.T) {
 		if !strings.Contains(script, expected) {
 			t.Fatalf("restart script missing %q:\n%s", expected, script)
 		}
+	}
+}
+
+func TestDetachedJobInstallsAndExitsWithSharedDoneState(t *testing.T) {
+	base := t.TempDir()
+	target := testTarget(t)
+	target.Detached = true
+	target.ProgressFile = filepath.Join(base, "updates", "progress.json")
+	// TargetForConfig resolves the real package paths from the app environment.
+	t.Setenv("TRIM_APPDEST", filepath.Dir(target.BinaryPath))
+	t.Setenv("FNOS_EDITOR_UI_DIR", target.UIDir)
+	if err := os.MkdirAll(target.UIDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target.UIDir, "index.html"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target.BinaryPath, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packageData := buildTestFPK(t, target.AppName, "9.9.9", CurrentArch(), []byte("new-binary"), map[string]string{"index.html": "new-ui"})
+	digest := sha256.Sum256(packageData)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(packageData)
+	}))
+	t.Cleanup(server.Close)
+	jobPath := filepath.Join(base, "updates", "job.json")
+	ref := PackageRef{URL: server.URL, Size: int64(len(packageData)), SHA256: hex.EncodeToString(digest[:])}
+	if err := os.MkdirAll(filepath.Dir(jobPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeStateAtomic(jobPath, mustJSON(detachedJob{Ref: ref, Version: "9.9.9"})); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{AppName: target.AppName, PkgVar: base, Version: "1.0.0", CGIMode: true}
+	if err := RunDetachedJob(cfg, jobPath); err != nil {
+		t.Fatalf("detached update: %v", err)
+	}
+	manager := NewManager(TargetForConfig(cfg))
+	progress := manager.Progress()
+	if progress.Phase != "done" || progress.Version != "9.9.9" || progress.JobPID <= 0 {
+		t.Fatalf("shared final progress = %+v", progress)
+	}
+	if data, err := os.ReadFile(target.BinaryPath); err != nil || string(data) != "new-binary" {
+		t.Fatalf("binary = %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(target.UIDir, "index.html")); err != nil || string(data) != "new-ui" {
+		t.Fatalf("UI = %q, %v", data, err)
+	}
+}
+
+func TestInstallPackageUsesRootManifestVersionOverride(t *testing.T) {
+	target := testTarget(t)
+	data := buildTestFPK(t, target.AppName, "0.13.55", CurrentArch(), []byte("new-binary"), map[string]string{"index.html": "new-ui"})
+	digest := sha256.Sum256(data)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	t.Cleanup(server.Close)
+	manager := NewManager(target)
+	ref := PackageRef{URL: server.URL, Size: int64(len(data)), SHA256: hex.EncodeToString(digest[:]), ManifestVersion: "0.13.55"}
+	if err := manager.installPackage(context.Background(), ref, "0.13.54"); err != nil {
+		t.Fatalf("install with Root manifest version: %v", err)
+	}
+	if manager.Progress().Version != "0.13.54" {
+		t.Fatalf("runtime version changed to package manifest version: %+v", manager.Progress())
 	}
 }
 

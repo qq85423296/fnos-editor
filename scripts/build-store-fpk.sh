@@ -72,6 +72,9 @@ for arch in x86 arm; do
   sed -i "s/\"fnos-editor\.main\"/\"$STORE_APPNAME.main\"/" "$PKG_DIR/app/ui/config"
   sed -i "s#/app/fnos-editor#/app/$STORE_GATEWAY_APPNAME#g" "$PKG_DIR/app/ui/config"
   sed -i 's/"title": "飞牛编辑器"/"title": "文档编辑器"/' "$PKG_DIR/app/ui/config"
+  # The store keeps its reviewed gateway service. Do not ship unused CGI entry
+  # scripts or the CGI lifecycle template in this variant.
+  rm -f "$PKG_DIR/app/ui/index.cgi" "$PKG_DIR/app/ui/api.cgi" "$PKG_DIR/cmd/main.cgi"
   sed -i '/^BINARY=/a export FNOS_EDITOR_STORE=1' "$PKG_DIR/cmd/main"
   sed -i "/^BINARY=/a export FNOS_EDITOR_GATEWAY_APPNAME=$STORE_GATEWAY_APPNAME" "$PKG_DIR/cmd/main"
   sed -i "/^BINARY=/a export TRIM_APPNAME=$STORE_APPNAME" "$PKG_DIR/cmd/main"
@@ -93,7 +96,9 @@ for arch in x86 arm; do
     echo "fnpack did not produce the $arch package" >&2
     exit 1
   fi
-  mv "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" "$BUILD_DIR/$arch/fnos-editor.fpk"
+  if [ "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" != "$BUILD_DIR/$arch/fnos-editor.fpk" ]; then
+    mv "$BUILD_DIR/$arch/$STORE_APPNAME.fpk" "$BUILD_DIR/$arch/fnos-editor.fpk"
+  fi
   verify_args=(
     "$BUILD_DIR/$arch/fnos-editor.fpk"
     --app-name "$STORE_APPNAME"

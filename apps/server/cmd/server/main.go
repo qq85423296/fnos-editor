@@ -14,14 +14,40 @@ import (
 	"time"
 
 	"github.com/fnos-editor/server/internal/api"
+	"github.com/fnos-editor/server/internal/cgiserver"
 	"github.com/fnos-editor/server/internal/config"
 	"github.com/fnos-editor/server/internal/processlock"
+	"github.com/fnos-editor/server/internal/selfupdate"
 )
 
 func main() {
 	cfg := config.Load()
+	cgiEntry := flag.String("cgi", "", "Handle one CGI request: api or ui")
+	updateJobPath := flag.String("self-update-job", "", "Run one detached CGI update job")
 	flag.StringVar(&cfg.SocketPath, "socket", cfg.SocketPath, "Unix socket path")
 	flag.Parse()
+
+	if *updateJobPath != "" {
+		cfg.CGIMode = true
+		if err := cfg.EnsureDirs(); err != nil {
+			log.Fatalf("initialize application directories: %v", err)
+		}
+		if err := selfupdate.RunDetachedJob(cfg, *updateJobPath); err != nil {
+			log.Printf("detached update failed: %v", err)
+		}
+		return
+	}
+
+	if *cgiEntry != "" {
+		cfg.CGIMode = true
+		if err := cfg.EnsureDirs(); err != nil {
+			log.Fatalf("initialize application directories: %v", err)
+		}
+		if err := cgiserver.Serve(cfg, *cgiEntry, os.Stdin, os.Stdout); err != nil {
+			log.Printf("CGI request failed: %v", err)
+		}
+		return
+	}
 
 	if cfg.SocketPath == "" {
 		log.Fatal("socket path is required")
