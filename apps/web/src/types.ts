@@ -156,6 +156,7 @@ export interface PlatformCapabilities {
   appName?: string;
   rootMode?: boolean;
   storeMode?: boolean;
+  runtime?: { onDemand: boolean };
   encodings: string[];
   thresholds: { editMax: number; safeModeMax: number };
   features: { markdown: boolean; history: boolean; collaboration: boolean };

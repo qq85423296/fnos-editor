@@ -360,7 +360,7 @@ function UpdatePanel() {
           {updateResult.available && updateResult.latest.releaseUrl && <a className="button secondary" href={updateResult.latest.releaseUrl} target="_blank" rel="noreferrer">下载页面</a>}
         </div>
         {updateResult.available && !isAdmin && <small>在线更新需要管理员账号</small>}
-        {updateResult.available && <small>更新完成后应用会自动重启；如未自动启动，请到飞牛应用中心点击启动</small>}
+        {updateResult.available && <small>{capabilities?.runtime?.onDemand ? '更新完成后自动刷新页面；CGI 按需模式不会启动常驻服务' : '更新完成后应用会自动重启；如未自动启动，请到飞牛应用中心点击启动'}</small>}
       </div>}
       {!STORE_BUILD && !applying && <div className="root-mode-section" style={{ borderTop: '1px solid var(--border)', marginTop: 14, paddingTop: 12 }}>
         <div className="setting-row" style={{ border: 'none', padding: 0 }}>
