@@ -1,8 +1,8 @@
 appname=fnos-editor
-version=0.13.55
+version=1.0.1
 display_name=文档编辑器
 desc=轻量可靠的 fnOS 原生文本与代码编辑器，支持编码保真、冲突检测和草稿恢复。
-changelog=Root 本地版改为 CGI 按需执行，操作完成后无应用常驻进程；保留授权记录、草稿、冲突检测与在线更新。商店版继续使用单实例 Socket 服务和完整系统授权核验。
+changelog=修复 CGI 模式桌面图标和应用中心打开入口缺失；保留正常入口注册，Root 本地版继续按需执行、请求结束后零常驻。商店版维持单实例 Socket 和完整授权核验。
 source=thirdparty
 platform=x86
 maintainer=qq85423296

@@ -9,8 +9,8 @@ set -euo pipefail
 # are all shared: only config/privilege (root) and the FNOS_EDITOR_STORE flag
 # differ, so switching between variants keeps every authorization and draft.
 #
-# The variant version is one patch above the manifest so the app center treats
-# a manual installation as an upgrade of the same app.
+# The variant shares the store release version. Its runtime is CGI on-demand;
+# no extra +1 version is used, so all public version fields stay consistent.
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/build/root"
 STORE_APPNAME="${STORE_APPNAME:-com.qq85423296.fnos-editor}"
@@ -30,11 +30,7 @@ if [ ! -x "$FNPACK" ]; then
 fi
 
 BASE_VERSION="$(sed -n 's/^version=//p' "$ROOT_DIR/packaging/fnos/manifest" | head -1)"
-MAJOR="${BASE_VERSION%%.*}"
-REST="${BASE_VERSION#*.}"
-MINOR="${REST%%.*}"
-PATCH="${REST##*.}"
-ROOT_VERSION="${ROOT_VERSION:-$MAJOR.$MINOR.$((PATCH + 1))}"
+ROOT_VERSION="${ROOT_VERSION:-$BASE_VERSION}"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/x86" "$BUILD_DIR/arm"
@@ -76,7 +72,7 @@ for arch in x86 arm; do
   # Same application identity as the store package.
   sed -i "s/^appname=.*/appname=$STORE_APPNAME/" "$PKG_DIR/manifest"
   sed -i "s/^version=.*/version=$ROOT_VERSION/" "$PKG_DIR/manifest"
-  sed -i 's/^ctl_stop=.*/ctl_stop=false/' "$PKG_DIR/manifest"
+  sed -i 's/^ctl_stop=.*/ctl_stop=true/' "$PKG_DIR/manifest"
   sed -i "s/^desktop_applaunchname=.*/desktop_applaunchname=$STORE_APPNAME.main/" "$PKG_DIR/manifest"
   sed -i "s/\"fnos-editor\.main\"/\"$STORE_APPNAME.main\"/" "$PKG_DIR/app/ui/config"
   sed -i "s#/cgi/ThirdParty/fnos-editor#/cgi/ThirdParty/$STORE_APPNAME#g" "$PKG_DIR/app/ui/config"

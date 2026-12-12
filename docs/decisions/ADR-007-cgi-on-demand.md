@@ -20,7 +20,7 @@
 1. 默认入口监听 Unix Socket，保留单实例锁和历史进程清理。
 2. `-cgi api`／`-cgi ui` 每次处理一个请求后退出，不监听端口或 Socket。
 
-Root CGI 包使用独立 UI config 与 `cmd/main.cgi` 模板；商店构建会移除 CGI 脚本和模板。`ctl_stop=false` 仅用于 CGI 包。
+Root CGI 包使用独立 UI config 与 `cmd/main.cgi` 模板；商店构建会移除 CGI 脚本和模板。`ctl_stop=true` 用于保留桌面和应用中心入口，但启动脚本只清理旧实例，绝不启动常驻服务。
 
 ## 跨进程一致性
 

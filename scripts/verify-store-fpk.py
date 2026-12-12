@@ -131,7 +131,7 @@ def main() -> int:
                 expected_prefix = f"/cgi/ThirdParty/{args.app_name}"
                 require(entry.get("url") == expected_prefix + "/index.cgi/", "CGI entry url must use index.cgi/")
                 require("gatewayPrefix" not in entry and "gatewaySocket" not in entry, "CGI entry must not register a gateway socket")
-                require(manifest.get("ctl_stop") == "false", "On-demand CGI package must hide resident-service controls")
+                require(manifest.get("ctl_stop") == "true", "CGI must retain desktop/app-center entry registration")
             require(entry.get("type") == "iframe", "Desktop entry must remain an iframe")
             require(entry.get("title") == "文档编辑器", "Unexpected store display title")
             require(entry.get("allUsers") is True, "The per-user editor entry should be available to all users")
