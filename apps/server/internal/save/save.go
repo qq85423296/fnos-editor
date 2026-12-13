@@ -21,6 +21,22 @@ import (
 var ErrRevisionConflict = errors.New("REVISION_CONFLICT")
 var ErrRecoveryRequired = errors.New("RECOVERY_REQUIRED")
 
+// fileSync lets tests model volumes with limited fsync support. fnOS-mounted
+// filesystems may reject fsync with ENOSYS, ENOTSUP or EINVAL even after a
+// successful write; those errors must not trigger another failing restore.
+var fileSync = syncFile
+
+func syncFile(file *os.File) error {
+	return ignoreUnsupportedSync(file.Sync())
+}
+
+func ignoreUnsupportedSync(err error) error {
+	if errors.Is(err, syscall.ENOSYS) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EINVAL) {
+		return nil
+	}
+	return err
+}
+
 // Options controls save behavior. Atomic rename is opt-in until ownership,
 // ACL and xattr preservation are proven on the target fnOS filesystem.
 type Options struct {
@@ -54,9 +70,10 @@ type Journal struct {
 // explicit. Recovered=true means the original bytes were restored; otherwise
 // the operation remains available through the recovery API/startup scanner.
 type OperationError struct {
-	Operation Journal
-	Cause     error
-	Recovered bool
+	Operation         Journal
+	Cause             error
+	Recovered         bool
+	OriginalUnchanged bool
 }
 
 func (e *OperationError) Error() string {
@@ -125,7 +142,7 @@ func saveAtomicRename(targetPath string, content []byte, originalRev string, bef
 		_ = tmpFile.Close()
 		return nil, false, fmt.Errorf("write temp: %w", err)
 	}
-	if err := tmpFile.Sync(); err != nil {
+	if err := fileSync(tmpFile); err != nil {
 		_ = tmpFile.Close()
 		return nil, false, fmt.Errorf("fsync temp: %w", err)
 	}
@@ -165,9 +182,6 @@ func saveAtomicRename(targetPath string, content []byte, originalRev string, bef
 }
 
 func saveBackupLog(targetPath string, content []byte, originalRev, recoveryDir string, options Options) (os.FileInfo, error) {
-	if err := os.MkdirAll(recoveryDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create recovery directory: %w", err)
-	}
 	origInfo, err := os.Stat(targetPath)
 	if err != nil {
 		return nil, fmt.Errorf("stat original: %w", err)
@@ -198,7 +212,16 @@ func saveBackupLog(targetPath string, content []byte, originalRev, recoveryDir s
 		journal.GID = stat.Gid
 	}
 
+	originalTouched := false
 	fail := func(cause error, restore bool) (os.FileInfo, error) {
+		if !originalTouched {
+			journal.Status = "failed"
+			journal.UpdatedAt = time.Now()
+			if journalErr := writeJournal(journalPath, journal); journalErr != nil {
+				cause = errors.Join(cause, journalErr)
+			}
+			return nil, &OperationError{Operation: journal, Cause: cause, OriginalUnchanged: true}
+		}
 		recovered := false
 		if restore {
 			if restoreErr := restoreOriginal(journal); restoreErr == nil {
@@ -216,6 +239,10 @@ func saveBackupLog(targetPath string, content []byte, originalRev, recoveryDir s
 			cause = errors.Join(cause, fmt.Errorf("update recovery journal: %w", journalErr))
 		}
 		return nil, &OperationError{Operation: journal, Cause: cause, Recovered: recovered}
+	}
+
+	if err := os.MkdirAll(recoveryDir, 0o700); err != nil {
+		return fail(fmt.Errorf("create recovery directory: %w", err), false)
 	}
 
 	// Record intent and both hashes before touching the original. Backup failure
@@ -259,6 +286,7 @@ func saveBackupLog(targetPath string, content []byte, originalRev, recoveryDir s
 		}
 		return fail(err, false)
 	}
+	originalTouched = true
 	if err := origFile.Truncate(0); err != nil {
 		_ = origFile.Close()
 		return fail(fmt.Errorf("truncate original: %w", err), true)
@@ -280,7 +308,7 @@ func saveBackupLog(targetPath string, content []byte, originalRev, recoveryDir s
 		}
 		return fail(fmt.Errorf("write original: %w", err), true)
 	}
-	if err := origFile.Sync(); err != nil {
+	if err := fileSync(origFile); err != nil {
 		_ = origFile.Close()
 		return fail(fmt.Errorf("fsync original: %w", err), true)
 	}
@@ -353,7 +381,7 @@ func copyFile(src, dst string) error {
 		_ = out.Close()
 		return err
 	}
-	if err := out.Sync(); err != nil {
+	if err := fileSync(out); err != nil {
 		_ = out.Close()
 		return err
 	}
@@ -380,7 +408,7 @@ func writeJournal(path string, journal Journal) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := fileSync(tmp); err != nil {
 		_ = tmp.Close()
 		return err
 	}
@@ -469,7 +497,7 @@ func ListRecovery(recoveryDir string) ([]Journal, error) {
 		if err := json.Unmarshal(data, &journal); err != nil {
 			return nil, fmt.Errorf("parse recovery journal %s: %w", entry.Name(), err)
 		}
-		if journal.Status != "committed" && journal.Status != "recovered" {
+		if journal.Status != "committed" && journal.Status != "recovered" && journal.Status != "failed" {
 			journals = append(journals, journal)
 		}
 	}
@@ -514,7 +542,7 @@ func validOperationID(operationID string) bool {
 }
 
 func recoverJournal(recoveryDir string, journal Journal, allowRestore bool) (Journal, error) {
-	if journal.Status == "committed" || journal.Status == "recovered" {
+	if journal.Status == "committed" || journal.Status == "recovered" || journal.Status == "failed" {
 		return journal, nil
 	}
 	if journal.OperationID == "" || journal.NewHash == "" || journal.OriginalHash == "" || journal.Inode == 0 {
@@ -622,7 +650,7 @@ func restoreOriginal(journal Journal) error {
 	if _, err := io.Copy(target, backup); err != nil {
 		return err
 	}
-	if err := target.Sync(); err != nil {
+	if err := fileSync(target); err != nil {
 		return err
 	}
 	if err := target.Close(); err != nil {

@@ -124,6 +124,70 @@ func TestFinalRevisionRecheckRejectsExternalChange(t *testing.T) {
 	}
 }
 
+func TestFailureBeforeOriginalWriteDoesNotRequireRecovery(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config.txt")
+	if err := os.WriteFile(target, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalRev := revision.Compute(stat, []byte("original"))
+	// A regular file cannot serve as the recovery directory. The original file
+	// remains untouched and must not be mislabeled as recovery-required.
+	recoveryFile := filepath.Join(dir, "not-a-directory")
+	if err := os.WriteFile(recoveryFile, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Save(target, []byte("changed"), originalRev, originalRev, recoveryFile)
+	var operationErr *OperationError
+	if !errors.As(err, &operationErr) || !operationErr.OriginalUnchanged {
+		t.Fatalf("expected an unchanged-original error, got %v", err)
+	}
+	if operationErr.Operation.Status != "failed" {
+		t.Fatalf("journal status = %q, want failed", operationErr.Operation.Status)
+	}
+	content, readErr := os.ReadFile(target)
+	if readErr != nil || string(content) != "original" {
+		t.Fatalf("original content changed: %q %v", content, readErr)
+	}
+}
+
+func TestSaveToleratesUnsupportedFsync(t *testing.T) {
+	for _, syncErr := range []error{syscall.ENOTSUP, syscall.ENOSYS, syscall.EINVAL} {
+		t.Run(syncErr.Error(), func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "config.txt")
+			if err := os.WriteFile(target, []byte("original"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stat, err := os.Stat(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			originalRev := revision.Compute(stat, []byte("original"))
+			originalSync := fileSync
+			fileSync = func(file *os.File) error {
+				if file.Name() == target {
+					t.Logf("inject sync error for %s", file.Name())
+					return ignoreUnsupportedSync(syncErr)
+				}
+				return originalSync(file)
+			}
+			defer func() { fileSync = originalSync }()
+			if _, err := Save(target, []byte("changed"), originalRev, originalRev, filepath.Join(dir, "recovery")); err != nil {
+				t.Fatalf("unsupported fsync must not fail a completed write: %v", err)
+			}
+			content, err := os.ReadFile(target)
+			if err != nil || string(content) != "changed" {
+				t.Fatalf("saved content = %q, %v", content, err)
+			}
+		})
+	}
+}
+
 func TestAtomicRenameIsOptIn(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "config.txt")

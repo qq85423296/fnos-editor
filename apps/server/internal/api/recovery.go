@@ -14,10 +14,13 @@ func (r *Router) writeSaveFailure(w http.ResponseWriter, req *http.Request, err 
 	var operationErr *save.OperationError
 	if errors.As(err, &operationErr) {
 		code := "RECOVERY_REQUIRED"
-		message := "保存失败且需要恢复，原文件可能不是完整版本"
-		if operationErr.Recovered {
+		message := "保存失败且需要恢复，原文件可能不是完整版本: " + operationErr.Cause.Error()
+		if operationErr.OriginalUnchanged {
+			code = "SAVE_FAILED_UNCHANGED"
+			message = "保存失败，原文件未被修改: " + operationErr.Cause.Error()
+		} else if operationErr.Recovered {
 			code = "SAVE_FAILED_RESTORED"
-			message = "保存失败，已从备份恢复原文件"
+			message = "保存失败，已从备份恢复原文件: " + operationErr.Cause.Error()
 		}
 		r.writeError(w, req, http.StatusInternalServerError, code, message, map[string]string{
 			"operationId":  operationErr.Operation.OperationID,
